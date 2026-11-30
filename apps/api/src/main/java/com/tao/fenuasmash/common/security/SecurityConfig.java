@@ -78,6 +78,9 @@ class SecurityConfig {
 				// Tournaments, events, courts, clubs and organizations are public to read
 				.requestMatchers(HttpMethod.GET, "/api/**")
 				.permitAll()
+				// The admin creates tournaments too; managing them stays with organizers
+				.requestMatchers(HttpMethod.POST, "/api/tournaments")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				.requestMatchers("/api/tournaments", "/api/tournaments/**", "/api/events/**", "/api/courts/**",
 						"/api/matches/**",
 						"/api/clubs", "/api/clubs/**", "/api/players", "/api/players/**", "/api/registrations/**")

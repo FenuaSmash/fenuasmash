@@ -214,7 +214,7 @@ paths:
     post:
       tags: [Tournaments]
       operationId: createTournament
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a tournament with its rules and its courts
       description: Courts numbered 1 to `courtCount` are created in the same transaction.
       requestBody:

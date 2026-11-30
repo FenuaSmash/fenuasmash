@@ -97,11 +97,21 @@ class AccessRulesTests {
 
 	@Test
 	void otherRolesCannotManageTournamentsEventsAndCourts() throws Exception {
-		for (RequestPostProcessor role : List.of(admin(jwtService), club(jwtService))) {
-			for (MockHttpServletRequestBuilder request : organizerWrites()) {
-				expectForbidden(request.with(role));
-			}
+		for (MockHttpServletRequestBuilder request : organizerWrites()) {
+			expectForbidden(request.with(club(jwtService)));
 		}
+		// The first write creates a tournament, which the admin may do
+		List<MockHttpServletRequestBuilder> managementWrites = organizerWrites().subList(1, organizerWrites().size());
+		for (MockHttpServletRequestBuilder request : managementWrites) {
+			expectForbidden(request.with(admin(jwtService)));
+		}
+	}
+
+	@Test
+	void adminAndOrganizersCreateTournaments() throws Exception {
+		expectAllowed(json(post("/api/tournaments"), "{}").with(admin(jwtService)));
+		expectAllowed(json(post("/api/tournaments"), "{}").with(organizer(jwtService)));
+		expectForbidden(json(post("/api/tournaments"), "{}").with(club(jwtService)));
 	}
 
 	@Test
