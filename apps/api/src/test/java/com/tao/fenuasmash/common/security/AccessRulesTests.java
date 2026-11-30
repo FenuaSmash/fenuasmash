@@ -96,22 +96,23 @@ class AccessRulesTests {
 	}
 
 	@Test
-	void otherRolesCannotManageTournamentsEventsAndCourts() throws Exception {
+	void clubsCannotManageTournamentsEventsAndCourts() throws Exception {
 		for (MockHttpServletRequestBuilder request : organizerWrites()) {
 			expectForbidden(request.with(club(jwtService)));
-		}
-		// The first write creates a tournament, which the admin may do
-		List<MockHttpServletRequestBuilder> managementWrites = organizerWrites().subList(1, organizerWrites().size());
-		for (MockHttpServletRequestBuilder request : managementWrites) {
-			expectForbidden(request.with(admin(jwtService)));
 		}
 	}
 
 	@Test
-	void adminAndOrganizersCreateTournaments() throws Exception {
-		expectAllowed(json(post("/api/tournaments"), "{}").with(admin(jwtService)));
-		expectAllowed(json(post("/api/tournaments"), "{}").with(organizer(jwtService)));
-		expectForbidden(json(post("/api/tournaments"), "{}").with(club(jwtService)));
+	void adminHasTheRightsOfAnOrganizer() throws Exception {
+		for (MockHttpServletRequestBuilder request : organizerWrites()) {
+			expectAllowed(request.with(admin(jwtService)));
+		}
+		for (MockHttpServletRequestBuilder write : registrationWrites()) {
+			expectAllowed(write.with(admin(jwtService)));
+		}
+		for (String url : playerDataUrls()) {
+			expectAllowed(get(url).with(admin(jwtService)));
+		}
 	}
 
 	@Test
@@ -167,24 +168,21 @@ class AccessRulesTests {
 	}
 
 	@Test
-	void playerRecordsAreReadOnlyByOrganizersAndClubs() throws Exception {
+	void playerRecordsAreReadOnlyByOrganizersAdminAndClubs() throws Exception {
 		for (String url : playerDataUrls()) {
 			expectUnauthorized(get(url));
-			expectForbidden(get(url).with(admin(jwtService)));
 			expectAllowed(get(url).with(organizer(jwtService)));
 			expectAllowed(get(url).with(club(jwtService)));
 		}
 	}
 
 	@Test
-	void onlyOrganizersManageClubsPlayersAndRegistrations() throws Exception {
+	void onlyOrganizersAndAdminManageClubsPlayersAndRegistrations() throws Exception {
 		for (MockHttpServletRequestBuilder write : registrationWrites()) {
 			expectUnauthorized(write);
 		}
-		for (RequestPostProcessor role : List.of(admin(jwtService), club(jwtService))) {
-			for (MockHttpServletRequestBuilder write : registrationWrites()) {
-				expectForbidden(write.with(role));
-			}
+		for (MockHttpServletRequestBuilder write : registrationWrites()) {
+			expectForbidden(write.with(club(jwtService)));
 		}
 		for (MockHttpServletRequestBuilder write : registrationWrites()) {
 			expectAllowed(write.with(organizer(jwtService)));

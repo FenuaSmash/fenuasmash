@@ -253,7 +253,7 @@ paths:
     patch:
       tags: [Tournaments]
       operationId: updateTournament
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update a tournament and its rules
       description: |
         Only the fields present are changed. Removing a discipline that a forbidden
@@ -277,7 +277,7 @@ paths:
     delete:
       tags: [Tournaments]
       operationId: deleteTournament
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Delete a tournament that has not started
       responses:
         '204': { description: Deleted }
@@ -310,7 +310,7 @@ paths:
     post:
       tags: [Events]
       operationId: createEvent
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create an event
       description: |
         Events are created before registrations open. Pool settings can stay empty until
@@ -355,7 +355,7 @@ paths:
     patch:
       tags: [Events]
       operationId: updateEvent
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update an event
       requestBody:
         required: true
@@ -376,7 +376,7 @@ paths:
     delete:
       tags: [Events]
       operationId: deleteEvent
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Delete an event
       responses:
         '204': { description: Deleted }
@@ -405,7 +405,7 @@ paths:
     post:
       tags: [Courts]
       operationId: addCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Add a court with the next number
       responses:
         '201':
@@ -438,7 +438,7 @@ paths:
     patch:
       tags: [Courts]
       operationId: updateCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Enable or disable a court
       requestBody:
         required: true
@@ -458,7 +458,7 @@ paths:
     delete:
       tags: [Courts]
       operationId: deleteCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Remove the last court of a tournament
       responses:
         '204': { description: Deleted }
@@ -491,7 +491,7 @@ paths:
     post:
       tags: [Matches]
       operationId: createMatch
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a match in an event
       description: |
         Matches will mostly be created by the draws (#92, #93). This operation creates one by
@@ -609,7 +609,7 @@ paths:
     post:
       tags: [Matches]
       operationId: assignMatchToCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Call a match to a court
       description: |
         Puts a `READY` match on a court: the match becomes `CALLED`. A `CALLED` match can be
@@ -658,7 +658,7 @@ paths:
     post:
       tags: [Matches]
       operationId: changeMatchStatus
-      x-roles: [ORGANIZER, TABLET]
+      x-roles: [ADMIN, ORGANIZER, TABLET]
       summary: Move a match to another status
       description: |
         Only these transitions are allowed:
@@ -805,7 +805,7 @@ paths:
     post:
       tags: [Tablets]
       operationId: createPairingCode
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a one-time code to pair an umpire tablet with a court
       description: |
         The organizer shows the code to the umpire, who types it on the tablet. The code is
@@ -900,7 +900,7 @@ paths:
     get:
       tags: [Tablets]
       operationId: listTablets
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: List the tablets paired with the courts of a tournament
       description: By court number, then the most recent pairing first. Revoked tablets are included.
       responses:
@@ -921,7 +921,7 @@ paths:
     post:
       tags: [Tablets]
       operationId: revokeTablet
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Revoke a tablet
       description: |
         The tablet token stops working at once. Revoking a tablet already revoked changes
@@ -959,7 +959,7 @@ paths:
     post:
       tags: [Clubs]
       operationId: createClub
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a club
       requestBody:
         required: true
@@ -997,7 +997,7 @@ paths:
     patch:
       tags: [Clubs]
       operationId: updateClub
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update a club
       requestBody:
         required: true
@@ -1069,7 +1069,7 @@ paths:
     get:
       tags: [Players]
       operationId: listPlayers
-      x-roles: [ORGANIZER, CLUB]
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Search players, paginated, by last name then first name
       parameters:
         - name: q
@@ -1095,7 +1095,7 @@ paths:
     post:
       tags: [Players]
       operationId: createPlayer
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a player
       requestBody:
         required: true
@@ -1123,7 +1123,7 @@ paths:
     get:
       tags: [Players]
       operationId: getPlayer
-      x-roles: [ORGANIZER, CLUB]
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Get a player
       responses:
         '200':
@@ -1137,7 +1137,7 @@ paths:
     patch:
       tags: [Players]
       operationId: updatePlayer
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update a player profile
       requestBody:
         required: true
@@ -1163,7 +1163,7 @@ paths:
     get:
       tags: [Registrations]
       operationId: listTournamentRegistrations
-      x-roles: [ORGANIZER, CLUB]
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: List the registrations of a tournament
       parameters:
         - name: eventId
@@ -1193,7 +1193,7 @@ paths:
     get:
       tags: [Registrations]
       operationId: listEventRegistrations
-      x-roles: [ORGANIZER, CLUB]
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: List the registrations of an event
       responses:
         '200':
@@ -1209,7 +1209,7 @@ paths:
     post:
       tags: [Registrations]
       operationId: createRegistration
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Register a player (and a partner for doubles) in an event
       description: |
         Entered by the organizer in the MVP, so a pair is confirmed at once.
@@ -1246,7 +1246,7 @@ paths:
     post:
       tags: [Registrations]
       operationId: transferRegistrations
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Move registrations into this event
       description: |
         Moves registrations from another event of the same tournament and the same discipline
@@ -1276,7 +1276,7 @@ paths:
     get:
       tags: [Registrations]
       operationId: listEligiblePlayers
-      x-roles: [ORGANIZER, CLUB]
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Players who can register in this event (or partner someone in it)
       description: |
         Used for the player and partner pickers: right gender for the discipline (for a
@@ -1308,7 +1308,7 @@ paths:
     patch:
       tags: [Registrations]
       operationId: updateRegistration
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Set or change the partner, or confirm a pending pair
       description: |
         - `partnerId` set → the pair is `CONFIRMED` (organizer action).
@@ -1333,7 +1333,7 @@ paths:
     delete:
       tags: [Registrations]
       operationId: deleteRegistration
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Withdraw a registration
       responses:
         '204': { description: Deleted }
@@ -1351,7 +1351,7 @@ paths:
     post:
       tags: [Import]
       operationId: importRegistrations
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       x-status: planned
       summary: Import registrations from a registration form export
       description: |
@@ -1402,7 +1402,7 @@ paths:
     get:
       tags: [Draws]
       operationId: getDraw
-      x-roles: [ORGANIZER, CLUB]
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Draw of an event (pools and/or knockout bracket)
       description: Organizers and clubs only, like the registrations it shows (birth dates).
       responses:
@@ -1419,7 +1419,7 @@ paths:
     post:
       tags: [Draws]
       operationId: createDraw
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Run (or run again) the draw of an event
       description: |
         Draws the `CONFIRMED` registrations of the event; the others are listed in
@@ -1462,7 +1462,7 @@ paths:
     delete:
       tags: [Draws]
       operationId: deleteDraw
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Delete a draft draw
       responses:
         '204': { description: Deleted }
@@ -1479,7 +1479,7 @@ paths:
     post:
       tags: [Draws]
       operationId: swapDrawSlots
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Swap two slots of a draft draw
       description: |
         Swaps two entries between pools or within a pool, or two lines of the bracket (an
@@ -1548,7 +1548,7 @@ paths:
     post:
       tags: [Draws]
       operationId: publishDraw
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Publish the draw
       description: |
         Locks the draw and the registrations of the event: adding, changing, withdrawing or
@@ -1590,7 +1590,7 @@ paths:
     post:
       tags: [Draws]
       operationId: splitIntoSeries
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       x-status: planned
       summary: Split an event into level series
       description: |
@@ -1650,7 +1650,7 @@ paths:
     post:
       tags: [Schedule]
       operationId: generateSchedule
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Compute (or compute again) the schedule
       description: |
         Plans every `SCHEDULED` or `READY` match on the active courts, in slots of
@@ -1689,7 +1689,7 @@ paths:
     post:
       tags: [Schedule]
       operationId: moveScheduledMatch
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Move a match in the schedule
       description: |
         Puts the match at `plannedStartAt` on `courtId`. If another match not started yet is
@@ -1721,7 +1721,7 @@ paths:
     post:
       tags: [Schedule]
       operationId: publishSchedule
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Publish the schedule
       description: |
         Makes the planned times and call times public (depending on

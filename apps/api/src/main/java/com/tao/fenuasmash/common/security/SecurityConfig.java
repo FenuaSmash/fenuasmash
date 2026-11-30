@@ -19,9 +19,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  * form and no HTTP Basic. Clients authenticate with a bearer token.
  * <p>
  * Reads are public, except player records and registrations, which only
- * organizers and clubs can read. Organizers manage tournaments, events, courts,
- * matches, clubs, players, registrations and umpire tablets; the admin manages
- * accounts and organizations. A paired tablet reads its court, moves the match
+ * organizers, the admin and clubs can read. Organizers manage tournaments, events,
+ * courts, matches, clubs, players, registrations and umpire tablets; the admin
+ * has the same rights and also manages accounts and organizations. A paired tablet reads its court, moves the match
  * on it and sends its score. Routes added later are closed until a rule lets them in.
  */
 @Configuration
@@ -60,31 +60,28 @@ class SecurityConfig {
 				.hasRole(TabletPrincipal.ROLE)
 				// Same check for status changes
 				.requestMatchers(HttpMethod.POST, "/api/matches/*/status")
-				.hasAnyRole("ORGANIZER", TabletPrincipal.ROLE)
-				// When each tablet was last seen is for organizers only
+				.hasAnyRole("ADMIN", "ORGANIZER", TabletPrincipal.ROLE)
+				// When each tablet was last seen is for organizers and the admin only
 				.requestMatchers(HttpMethod.GET, "/api/tournaments/*/tablets")
-				.hasRole("ORGANIZER")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				.requestMatchers(HttpMethod.POST, "/api/tablets/*/revoke")
-				.hasRole("ORGANIZER")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				.requestMatchers("/api/accounts", "/api/accounts/**")
 				.hasRole("ADMIN")
 				.requestMatchers(HttpMethod.POST, "/api/organizations")
 				.hasRole("ADMIN")
-				// Player records hold birth dates and contact details: only organizers and clubs read them
+				// Player records hold birth dates and contact details: only organizers, the admin and clubs read them
 				.requestMatchers(HttpMethod.GET, "/api/players", "/api/players/**", "/api/registrations/**",
 						"/api/tournaments/*/registrations", "/api/tournaments/*/registrations/**",
 						"/api/events/*/registrations", "/api/events/*/eligible-players", "/api/events/*/draw")
-				.hasAnyRole("ORGANIZER", "CLUB")
+				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB")
 				// Tournaments, events, courts, clubs and organizations are public to read
 				.requestMatchers(HttpMethod.GET, "/api/**")
 				.permitAll()
-				// The admin creates tournaments too; managing them stays with organizers
-				.requestMatchers(HttpMethod.POST, "/api/tournaments")
-				.hasAnyRole("ADMIN", "ORGANIZER")
 				.requestMatchers("/api/tournaments", "/api/tournaments/**", "/api/events/**", "/api/courts/**",
 						"/api/matches/**",
 						"/api/clubs", "/api/clubs/**", "/api/players", "/api/players/**", "/api/registrations/**")
-				.hasRole("ORGANIZER")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				// Anything not listed above is closed by default
 				.anyRequest()
 				.denyAll());
