@@ -32,6 +32,11 @@ public class DrawLock {
 		});
 	}
 
+	/** Whether the draw of the event is published, which locks its registrations. */
+	public boolean isLocked(UUID eventId) {
+		return repository.findById(eventId).filter((draw) -> draw.getStatus() == DrawStatus.PUBLISHED).isPresent();
+	}
+
 	static ConflictException published() {
 		return new ConflictException("DRAW_PUBLISHED",
 				"The draw of the event is published: its draw and its registrations are locked");

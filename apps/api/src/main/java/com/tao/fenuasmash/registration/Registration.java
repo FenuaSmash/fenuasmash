@@ -55,6 +55,13 @@ public class Registration {
 		this.registeredAt = this.createdAt;
 	}
 
+	/** Registered at {@code registeredAt}, e.g. the time of the form answer of an import. */
+	Registration(UUID tournamentId, UUID eventId, UUID playerId, UUID partnerId, RegistrationStatus status,
+			Instant now, Instant registeredAt) {
+		this(tournamentId, eventId, playerId, partnerId, status, now);
+		this.registeredAt = registeredAt.truncatedTo(ChronoUnit.MICROS);
+	}
+
 	void setPartner(UUID partnerId, RegistrationStatus status) {
 		this.partnerId = partnerId;
 		this.status = status;

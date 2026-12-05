@@ -25,8 +25,11 @@ class RegistrationController {
 
 	private final RegistrationService service;
 
-	RegistrationController(RegistrationService service) {
+	private final RegistrationImportService importService;
+
+	RegistrationController(RegistrationService service, RegistrationImportService importService) {
 		this.service = service;
+		this.importService = importService;
 	}
 
 	@GetMapping("/tournaments/{tournamentId}/registrations")
@@ -34,6 +37,13 @@ class RegistrationController {
 			@RequestParam(required = false) UUID eventId, @RequestParam(required = false) RegistrationStatus status,
 			@RequestParam(required = false) UUID playerId) {
 		return service.findAllByTournament(tournamentId, eventId, status, playerId);
+	}
+
+	/** Imports the answers of a registration form; with {@code dryRun}, only reports what it would do. */
+	@PostMapping("/tournaments/{tournamentId}/registrations/import")
+	ImportReport importRegistrations(@PathVariable UUID tournamentId,
+			@RequestParam(defaultValue = "false") boolean dryRun, @Valid @RequestBody ImportRequest request) {
+		return importService.importRows(tournamentId, request, dryRun);
 	}
 
 	@GetMapping("/events/{eventId}/registrations")

@@ -80,6 +80,18 @@ public class ClubService {
 			.collect(Collectors.toMap(ClubSummary::id, Function.identity()));
 	}
 
+	/** The id of the club named {@code name}, case and accents ignored, or empty. */
+	@Transactional(readOnly = true)
+	public Optional<UUID> findIdByName(String name) {
+		return repository.findByNameKey(TextKeys.of(name)).map(Club::getId);
+	}
+
+	/** Creates a club with only a name and a city (registration import); the name must be new. */
+	@Transactional
+	public UUID createWithCity(String name, String city) {
+		return repository.save(new Club(name.strip(), city.strip(), null, null, null)).getId();
+	}
+
 	private Club getClub(UUID id) {
 		return repository.findById(id).orElseThrow(() -> new NotFoundException("Club", id));
 	}

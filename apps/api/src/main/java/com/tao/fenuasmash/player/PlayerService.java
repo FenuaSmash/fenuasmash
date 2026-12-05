@@ -1,5 +1,6 @@
 package com.tao.fenuasmash.player;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -115,6 +116,25 @@ public class PlayerService {
 			.map((player) -> PlayerResponse.from(player, clubs.get(player.getClubId())))
 			.toList();
 		return new PlayerPage(items, page, size, players.getTotalElements());
+	}
+
+	/** All the players, to match the names of an import against them. */
+	@Transactional(readOnly = true)
+	public List<PlayerSummary> findAllSummaries() {
+		List<Player> players = repository.findAll();
+		Map<UUID, ClubSummary> clubs = clubService
+			.findSummaries(players.stream().map(Player::getClubId).distinct().toList());
+		return players.stream().map((player) -> summary(player, clubs.get(player.getClubId()))).toList();
+	}
+
+	/** Creates a player without license nor ranking (registration import); the club must exist. */
+	@Transactional
+	public PlayerSummary createImported(String firstName, String lastName, Gender gender, LocalDate birthDate,
+			UUID clubId, String email, String phone) {
+		PlayerDetails details = new PlayerDetails(firstName.strip(), lastName.strip(), gender, birthDate,
+				checkClub(clubId), null, blankToNull(email), blankToNull(phone), PlayerRankings.NONE);
+		Player player = repository.save(new Player(details));
+		return summary(player, clubService.findSummary(clubId).orElseThrow());
 	}
 
 	@Transactional(readOnly = true)
