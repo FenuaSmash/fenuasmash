@@ -798,6 +798,70 @@ paths:
             application/problem+json:
               schema: { $ref: '#/components/schemas/ScoreEventProblem' }
 
+  /matches/{matchId}/score-corrections:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    get:
+      tags: [Scores]
+      operationId: listScoreCorrections
+      x-roles: [ADMIN, ORGANIZER]
+      summary: History of the score corrections of a match
+      responses:
+        '200':
+          description: The corrections, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ScoreCorrection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Scores]
+      operationId: correctScore
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Correct the score of a finished match
+      description: |
+        Replaces the games and the result of a `FINISHED` match (`MATCH_NOT_FINISHED`
+        otherwise), and keeps who did it, when, and the values before and after.
+
+        - `NORMAL`: every game is complete and the last one wins the match, with the scoring
+          rules of the tournament. The winner follows from the games; `winner`, if sent, must agree.
+        - `RETIRED`: `winner` is required; the last game may be incomplete, and nobody has won
+          on points.
+
+        A score that breaks these rules is `INVALID_SCORE`; one that changes nothing is
+        `SCORE_UNCHANGED`.
+
+        When the winner changes, the next knockout match gets the new one, and the pool ranking
+        and its qualifiers follow. It is refused with `NEXT_MATCH_STARTED` once a match that
+        would lose its player is called or played.
+
+        A corrected match no longer follows its tablet: new points are refused
+        (`MATCH_NOT_IN_PROGRESS`), and so is reopening it (`SCORE_CORRECTED`); correct it again
+        instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CorrectScoreRequest' }
+      responses:
+        '200':
+          description: The corrected match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Match' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED, INVALID_SCORE, SCORE_UNCHANGED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # STATE_VERSION_CONFLICT, MATCH_NOT_FINISHED, NEXT_MATCH_STARTED
+
   # ---------------------------------------------------------------- Tablets
   /courts/{courtId}/pairing-code:
     parameters:
@@ -1941,6 +2005,10 @@ components:
         - SEQUENCE_ALREADY_USED
         - EVENT_ID_CONFLICT
         - MATCH_NOT_IN_PROGRESS
+        - MATCH_NOT_FINISHED
+        - INVALID_SCORE
+        - SCORE_UNCHANGED
+        - SCORE_CORRECTED
         # Clubs and players (planned)
         - CLUB_NAME_ALREADY_EXISTS
         - INVALID_CLUB
@@ -2615,6 +2683,53 @@ components:
           type: [string, 'null']
           enum: [A, B, null]
           description: Set once the match is won on points
+
+    CorrectScoreRequest:
+      type: object
+      required: [stateVersion, games, outcome]
+      properties:
+        stateVersion:
+          type: integer
+          minimum: 0
+          description: The `stateVersion` of the match as read by the client
+        games:
+          type: array
+          maxItems: 9
+          description: Every game, in order; may be empty for a retirement before the first point
+          items: { $ref: '#/components/schemas/GameScore' }
+        outcome: { type: string, enum: [NORMAL, RETIRED] }
+        winner:
+          type: [string, 'null']
+          enum: [A, B, null]
+          description: Required for `RETIRED`
+        reason: { type: [string, 'null'], maxLength: 500 }
+
+    MatchResult:
+      type: object
+      required: [games, winner, outcome]
+      properties:
+        games:
+          type: array
+          items: { $ref: '#/components/schemas/GameScore' }
+        winner: { $ref: '#/components/schemas/MatchSide' }
+        outcome: { type: string, enum: [NORMAL, RETIRED] }
+
+    ScoreCorrection:
+      type: object
+      required: [id, matchId, author, correctedAt, reason, before, after]
+      properties:
+        id: { type: string, format: uuid }
+        matchId: { type: string, format: uuid }
+        author:
+          type: object
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+        correctedAt: { type: string, format: date-time }
+        reason: { type: [string, 'null'] }
+        before: { $ref: '#/components/schemas/MatchResult' }
+        after: { $ref: '#/components/schemas/MatchResult' }
 
     ScoreEventAck:
       type: object

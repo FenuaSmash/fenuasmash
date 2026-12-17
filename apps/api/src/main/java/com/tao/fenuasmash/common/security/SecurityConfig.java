@@ -70,6 +70,9 @@ class SecurityConfig {
 				.hasRole("ADMIN")
 				.requestMatchers(HttpMethod.POST, "/api/organizations")
 				.hasRole("ADMIN")
+				// Who corrected a score, and why, is for organizers and the admin only
+				.requestMatchers("/api/matches/*/score-corrections")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				// Player records hold birth dates and contact details: only organizers, the admin and clubs read them
 				.requestMatchers(HttpMethod.GET, "/api/players", "/api/players/**", "/api/registrations/**",
 						"/api/tournaments/*/registrations", "/api/tournaments/*/registrations/**",

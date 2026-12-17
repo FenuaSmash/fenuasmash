@@ -148,6 +148,20 @@ class ScoreEventControllerTests {
 		send(List.of(undo(24))).andExpect(jsonPath("$.score.games[0].a").value(20));
 	}
 
+	@Test
+	void undoIsRefusedOnceTheScoreIsCorrected() throws Exception {
+		List<Event> events = winForA(1);
+		send(events).andExpect(jsonPath("$.status").value("FINISHED"));
+		UUID author = UUID.randomUUID();
+		jdbc.update("INSERT INTO user_account (id, email, password_hash, role, created_at) "
+				+ "VALUES (?, 'juge@example.com', 'x', 'ADMIN', now())", author);
+		jdbc.update("INSERT INTO score_correction VALUES (?, ?, ?, now(), NULL, '{21,21}', '{15,19}', 'A', 'NORMAL', "
+				+ "'{21,21}', '{15,18}', 'A', 'NORMAL')", UUID.randomUUID(), matchId, author);
+
+		send(List.of(undo(events.size() + 1))).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("MATCH_NOT_IN_PROGRESS"));
+	}
+
 	// ------------------------------------------------------------ Duplicates
 
 	@Test

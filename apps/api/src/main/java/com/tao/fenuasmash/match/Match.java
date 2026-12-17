@@ -264,6 +264,13 @@ class Match {
 		this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
 	}
 
+	/** Replaces the score and the result of a finished match, which keeps its end time. */
+	void correct(ScoreSheet sheet, MatchSide winner, MatchOutcome outcome, Instant now) {
+		updateScore(sheet, now);
+		this.winner = winner;
+		this.outcome = outcome;
+	}
+
 	MatchScore getScore() {
 		List<GameScore> games = new ArrayList<>();
 		for (int i = 0; i < gamesA.length; i++) {
