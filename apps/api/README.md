@@ -84,6 +84,7 @@ Use the `organization` package as the template. For a new feature (for example, 
 ### API
 
 - Every endpoint is under `/api`. The WebSocket endpoint is `/ws`.
+- Live updates: `/ws/tournaments/{id}` sends every match of the tournament on connection, then each change once committed (package `live`). Code that changes a match must publish `MatchesChanged`, as `MatchService` does, or live clients will not see it.
 - Request bodies are validated with `@Valid` and Jakarta Validation annotations.
 - Creation endpoints return **201 Created** with a `Location` header.
 - Every error is returned as an RFC 9457 **Problem Details** response (`application/problem+json`), with `title`, `status`, `detail` and `instance`. Unexpected errors return a generic message and are logged server-side.
