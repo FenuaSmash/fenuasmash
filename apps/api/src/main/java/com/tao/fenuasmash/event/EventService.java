@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -29,9 +30,12 @@ public class EventService {
 
 	private final TournamentService tournamentService;
 
-	EventService(EventRepository repository, TournamentService tournamentService) {
+	private final ApplicationEventPublisher events;
+
+	EventService(EventRepository repository, TournamentService tournamentService, ApplicationEventPublisher events) {
 		this.repository = repository;
 		this.tournamentService = tournamentService;
+		this.events = events;
 	}
 
 	public List<EventResponse> findAllByTournament(UUID tournamentId) {
@@ -107,7 +111,9 @@ public class EventService {
 
 	@Transactional
 	public void delete(UUID id) {
-		repository.delete(getEvent(id));
+		Event event = getEvent(id);
+		repository.delete(event);
+		events.publishEvent(new EventDeleted(event.getTournamentId(), id));
 	}
 
 	/**
