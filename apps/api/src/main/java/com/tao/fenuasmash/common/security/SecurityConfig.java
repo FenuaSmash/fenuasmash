@@ -50,6 +50,9 @@ class SecurityConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/tablets/pair")
 				.permitAll()
+				// Live matches: public, like reading them
+				.requestMatchers(HttpMethod.GET, "/ws/tournaments/*")
+				.permitAll()
 				// Accounts only: a tablet has no account
 				.requestMatchers(HttpMethod.GET, "/api/auth/me")
 				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB", "PLAYER")
