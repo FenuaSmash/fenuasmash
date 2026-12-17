@@ -1,11 +1,13 @@
 package com.tao.fenuasmash.draw;
 
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -46,11 +48,12 @@ class DrawController {
 	}
 
 	@GetMapping("/standings")
-	java.util.List<PoolStandingResponse> standings(@PathVariable UUID eventId) {
-		return service.standings(eventId);
+	List<PoolStandingResponse> standings(@PathVariable UUID eventId, Authentication authentication) {
+		// Null without a token
+		return (authentication != null) ? service.standings(eventId) : service.publicStandings(eventId);
 	}
 
-		@PostMapping("/publish")
+	@PostMapping("/publish")
 	DrawResponse publish(@PathVariable UUID eventId) {
 		return service.publish(eventId);
 	}

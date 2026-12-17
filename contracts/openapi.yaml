@@ -1514,6 +1514,9 @@ paths:
       security: []
       summary: Ranking of each pool of the draw, from the results so far
       description: |
+        Without a token, only once the public may see the draw (see `getEventResults`);
+        otherwise `DRAW_NOT_FOUND`. With one, at any time.
+
         Badminton rules (BWF General Competition Regulations), on all the matches of the pool:
         1. most matches won;
         2. two entries tied: the winner of their match;
@@ -1538,6 +1541,34 @@ paths:
               schema:
                 type: array
                 items: { $ref: '#/components/schemas/PoolStanding' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # EVENT_NOT_FOUND, DRAW_NOT_FOUND
+
+  /events/{eventId}/results:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Draws]
+      operationId: getEventResults
+      security: []
+      summary: Public results of an event (entries, pool rankings, bracket and matches)
+      description: |
+        Everything the public pages need for an event. Players are shown by name and club only:
+        no birth date, licence or contact.
+
+        The results exist once the draw is published and, when `Tournament.publicVisibility` is
+        `AT_START`, from the first day of the tournament (midnight in Tahiti). Before that the
+        answer is `DRAW_NOT_FOUND`. `plannedStartAt` and `plannedCourtId` of the matches are
+        `null` while the schedule is not published.
+
+        Computed on each request: a finished or reopened match counts at once.
+      responses:
+        '200':
+          description: The results so far
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EventResults' }
         '404':
           $ref: '#/components/responses/NotFound'
           # EVENT_NOT_FOUND, DRAW_NOT_FOUND
@@ -3305,6 +3336,62 @@ components:
               decidedByLot:
                 type: boolean
                 description: Tied on every criterion with others; placed in the order of the draw
+
+    EventResults:
+      type: object
+      required: [eventId, publishedAt, entries, pools, bracket, matches]
+      properties:
+        eventId: { type: string, format: uuid }
+        publishedAt: { type: string, format: date-time, description: When the draw was published }
+        entries:
+          type: array
+          description: The players behind each `registrationId` of the rankings, bracket and matches
+          items:
+            type: object
+            required: [registrationId, seed, players]
+            properties:
+              registrationId: { type: string, format: uuid }
+              seed: { type: [integer, 'null'], minimum: 1 }
+              players:
+                type: array
+                minItems: 1
+                maxItems: 2
+                items:
+                  type: object
+                  required: [firstName, lastName, clubName]
+                  properties:
+                    firstName: { type: string }
+                    lastName: { type: string }
+                    clubName: { type: [string, 'null'] }
+        pools:
+          type: array
+          description: Empty for a single elimination
+          items: { $ref: '#/components/schemas/PoolStanding' }
+        bracket:
+          type: [object, 'null']
+          description: Lines of the first round; `null` without a knockout phase
+          required: [size, slots]
+          properties:
+            size: { type: integer, minimum: 2 }
+            slots:
+              type: array
+              items:
+                type: object
+                required: [position, registrationId, qualifier, bye]
+                properties:
+                  position: { type: integer, minimum: 1 }
+                  registrationId: { type: [string, 'null'], format: uuid }
+                  qualifier:
+                    type: [object, 'null']
+                    description: The pool rank that takes this line
+                    required: [pool, rank]
+                    properties:
+                      pool: { type: string }
+                      rank: { type: integer, minimum: 1 }
+                  bye: { type: boolean }
+        matches:
+          type: array
+          items: { $ref: '#/components/schemas/Match' }
 
     DrawSettings:
       type: object
