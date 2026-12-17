@@ -58,13 +58,17 @@ public class MatchService {
 
 	private final ApplicationEventPublisher events;
 
+	private final ScoreCorrectionRepository correctionRepository;
+
 	MatchService(MatchRepository repository, EventService eventService, TournamentService tournamentService,
-			CourtService courtService, ApplicationEventPublisher events) {
+			CourtService courtService, ApplicationEventPublisher events,
+			ScoreCorrectionRepository correctionRepository) {
 		this.repository = repository;
 		this.eventService = eventService;
 		this.tournamentService = tournamentService;
 		this.courtService = courtService;
 		this.events = events;
+		this.correctionRepository = correctionRepository;
 	}
 
 	public List<MatchResponse> findAllByEvent(UUID eventId) {
@@ -315,6 +319,11 @@ public class MatchService {
 		}
 		MatchOutcome outcome = resolveOutcome(next, request.winner(), request.outcome());
 		if (current == MatchStatus.FINISHED && next != MatchStatus.FINISHED) {
+			if (correctionRepository.existsByMatchId(id)) {
+				// Its points no longer give its score: play cannot go on from them
+				throw new ConflictException("SCORE_CORRECTED",
+						"The score of match " + id + " was corrected: correct it again instead of reopening it");
+			}
 			checkCanReopen(match);
 		}
 		if (!current.isOnCourt() && next.isOnCourt()) {
@@ -461,7 +470,7 @@ public class MatchService {
 		};
 	}
 
-	private static void checkStateVersion(Match match, int stateVersion) {
+	static void checkStateVersion(Match match, int stateVersion) {
 		if (match.getStateVersion() != stateVersion) {
 			throw new ConflictException(STATE_VERSION_CONFLICT, "Match " + match.getId() + " is at state version "
 					+ match.getStateVersion() + ", not " + stateVersion);

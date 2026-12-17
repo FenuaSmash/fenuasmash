@@ -116,4 +116,25 @@ class ScoreSheetTests {
 		return rallies;
 	}
 
+	@Test
+	void gamesEnteredByHandMustBePossible() {
+		ScoringRules rules = new ScoringRules(2, 21, true, 30);
+
+		assertThat(ScoreSheet.of(List.of(new GameScore(30, 29), new GameScore(22, 20)), rules).winner())
+			.isEqualTo(MatchSide.A);
+		assertThat(ScoreSheet.of(List.of(new GameScore(29, 29)), rules).winner()).isNull();
+		for (GameScore impossible : List.of(new GameScore(22, 15), new GameScore(30, 27), new GameScore(31, 29),
+				new GameScore(30, 30), new GameScore(0, 0))) {
+			org.assertj.core.api.Assertions
+				.assertThatIllegalArgumentException()
+				.isThrownBy(() -> ScoreSheet.of(List.of(impossible), rules));
+		}
+		// An unfinished game before the last, and a game after the end
+		org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+			.isThrownBy(() -> ScoreSheet.of(List.of(new GameScore(20, 5), new GameScore(21, 5)), rules));
+		org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+			.isThrownBy(() -> ScoreSheet.of(List.of(new GameScore(21, 5), new GameScore(21, 5), new GameScore(1, 0)),
+					rules));
+	}
+
 }

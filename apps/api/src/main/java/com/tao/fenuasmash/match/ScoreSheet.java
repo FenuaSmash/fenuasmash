@@ -59,6 +59,44 @@ record ScoreSheet(List<GameScore> games, MatchSide winner) {
 		return new ScoreSheet(List.copyOf(games), winner);
 	}
 
+	/**
+	 * The sheet of games entered by hand. Every game but the last must be complete, and no game
+	 * may follow the end of the match.
+	 * @throws IllegalArgumentException when these games cannot happen with the rules
+	 */
+	static ScoreSheet of(List<GameScore> games, ScoringRules rules) {
+		int gamesA = 0;
+		int gamesB = 0;
+		MatchSide winner = null;
+		for (int i = 0; i < games.size(); i++) {
+			GameScore game = games.get(i);
+			String score = "Game " + (i + 1) + " (" + game.a() + "-" + game.b() + ")";
+			if (winner != null) {
+				throw new IllegalArgumentException(score + " comes after the end of the match");
+			}
+			if (!isGameWon(game.a(), game.b(), rules)) {
+				if (i < games.size() - 1) {
+					throw new IllegalArgumentException(score + " is not over");
+				}
+				if (game.a() + game.b() == 0) {
+					throw new IllegalArgumentException(score + " has not started");
+				}
+				break;
+			}
+			boolean wonByA = game.a() > game.b();
+			// Without its last point, the game was still being played
+			if (game.a() == game.b() || isGameWon(game.a() - (wonByA ? 1 : 0), game.b() - (wonByA ? 0 : 1), rules)) {
+				throw new IllegalArgumentException(score + " goes past the end of the game");
+			}
+			gamesA += wonByA ? 1 : 0;
+			gamesB += wonByA ? 0 : 1;
+			if (Math.max(gamesA, gamesB) == rules.gamesToWin()) {
+				winner = wonByA ? MatchSide.A : MatchSide.B;
+			}
+		}
+		return new ScoreSheet(List.copyOf(games), winner);
+	}
+
 	private static boolean isGameWon(int a, int b, ScoringRules rules) {
 		int leader = Math.max(a, b);
 		if (!rules.twoPointLead()) {

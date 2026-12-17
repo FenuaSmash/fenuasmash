@@ -44,14 +44,17 @@ public class ScoreService {
 
 	private final ScoreEventRepository eventRepository;
 
+	private final ScoreCorrectionRepository correctionRepository;
+
 	private final MatchService matchService;
 
 	private final TournamentService tournamentService;
 
-	ScoreService(MatchRepository matchRepository, ScoreEventRepository eventRepository, MatchService matchService,
-			TournamentService tournamentService) {
+	ScoreService(MatchRepository matchRepository, ScoreEventRepository eventRepository,
+			ScoreCorrectionRepository correctionRepository, MatchService matchService, TournamentService tournamentService) {
 		this.matchRepository = matchRepository;
 		this.eventRepository = eventRepository;
+		this.correctionRepository = correctionRepository;
 		this.matchService = matchService;
 		this.tournamentService = tournamentService;
 	}
@@ -126,7 +129,9 @@ public class ScoreService {
 		}
 		ScoreSheet before = ScoreSheet.count(rallies, rules);
 		boolean finishedOnPoints = match.getStatus() == MatchStatus.FINISHED
-				&& match.getOutcome() == MatchOutcome.NORMAL && before.winner() != null;
+				&& match.getOutcome() == MatchOutcome.NORMAL && before.winner() != null
+				// A correction has the last word over the points
+				&& !correctionRepository.existsByMatchId(match.getId());
 		if (match.getStatus() != MatchStatus.IN_PROGRESS && !finishedOnPoints) {
 			throw notInProgress(match);
 		}
