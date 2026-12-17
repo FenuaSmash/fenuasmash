@@ -20,4 +20,11 @@ public record MatchResponse(UUID id, UUID tournamentId, UUID eventId, Integer ro
 				match.getPlannedCourtId());
 	}
 
+	/** The same match without its planned time and court: the schedule is not public yet. */
+	public MatchResponse withoutPlan() {
+		return new MatchResponse(id, tournamentId, eventId, round, bracketPosition, pool, sideA, sideB, courtId, status,
+				winner, outcome, score, stateVersion, startedAt, endedAt, createdAt, updatedAt, number, phase, sourceA,
+				sourceB, null, null);
+	}
+
 }

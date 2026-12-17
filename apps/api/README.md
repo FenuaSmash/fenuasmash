@@ -87,6 +87,7 @@ Use the `organization` package as the template. For a new feature (for example, 
 - Request bodies are validated with `@Valid` and Jakarta Validation annotations.
 - Creation endpoints return **201 Created** with a `Location` header.
 - Every error is returned as an RFC 9457 **Problem Details** response (`application/problem+json`), with `title`, `status`, `detail` and `instance`. Unexpected errors return a generic message and are logged server-side.
+- Public pages read an event with `GET /api/events/{id}/results`: names and clubs only, once the draw is published and `publicVisibility` allows it.
 - The API contract is defined in [`contracts/`](../../contracts/README.md). Update it before changing an endpoint.
 
 ### Configuration

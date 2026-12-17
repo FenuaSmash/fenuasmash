@@ -103,6 +103,75 @@ class PoolsTests extends RegistrationTestSupport {
 		assertThat(inBracket).isEqualTo(qualifiersOfA);
 	}
 
+	@Test
+	void visitorsReadTheResultsWithoutPersonalData() throws Exception {
+		String results = mvc.perform(get("/api/events/{id}/results", event))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.entries.length()").value(6))
+			.andExpect(jsonPath("$.pools.length()").value(2))
+			.andExpect(jsonPath("$.bracket.size").value(4))
+			.andExpect(jsonPath("$.bracket.slots[0].qualifier.pool").isNotEmpty())
+			.andExpect(jsonPath("$.matches.length()").value(9))
+			.andReturn()
+			.getResponse()
+			.getContentAsString();
+
+		assertThat(JsonPath.<List<String>>read(results, "$.entries[*].players[*].firstName")).contains("Joueur0");
+		assertThat(results).doesNotContain("birthDate", "licenseNumber", "rankings", "gender");
+	}
+
+	@Test
+	void theRankingFollowsEachFinishedMatch() throws Exception {
+		Map<String, Object> match = matches().stream().filter((m) -> "A".equals(m.get("pool"))).findFirst().orElseThrow();
+
+		walkover(match, "B");
+
+		mvc.perform(get("/api/events/{id}/results", event))
+			.andExpect(jsonPath("$.pools[0].rows[0].registrationId").value(match.get("sideB")))
+			.andExpect(jsonPath("$.pools[0].rows[0].won").value(1));
+	}
+
+	@Test
+	void plannedTimesAreHiddenUntilTheScheduleIsPublished() throws Exception {
+		String court = mvc.perform(post("/api/tournaments/{id}/courts", tournamentId).with(organizer(jwtService))
+			.contentType(MediaType.APPLICATION_JSON)
+			.content("{}")).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+		jdbc.update("UPDATE match SET planned_start_at = now(), planned_court_id = ? WHERE event_id = ?",
+				UUID.fromString(JsonPath.read(court, "$.id")), event);
+		jdbc.update("UPDATE tournament SET schedule_status = 'DRAFT' WHERE id = ?", tournamentId);
+		mvc.perform(get("/api/events/{id}/results", event))
+			.andExpect(jsonPath("$.matches[0].plannedStartAt").isEmpty());
+
+		jdbc.update("UPDATE tournament SET schedule_status = 'PUBLISHED' WHERE id = ?", tournamentId);
+		mvc.perform(get("/api/events/{id}/results", event))
+			.andExpect(jsonPath("$.matches[0].plannedStartAt").isNotEmpty());
+	}
+
+	@Test
+	void aDrawForTheFirstDayIsHiddenFromVisitorsBefore() throws Exception {
+		jdbc.update("UPDATE tournament SET public_visibility = 'AT_START', starts_at = now() + interval '3 days', "
+				+ "ends_at = now() + interval '5 days' WHERE id = ?", tournamentId);
+
+		for (String path : List.of("/api/events/{id}/results", "/api/events/{id}/draw/standings")) {
+			mvc.perform(get(path, event))
+				.andExpect(status().isNotFound())
+				.andExpect(jsonPath("$.code").value("DRAW_NOT_FOUND"));
+		}
+		mvc.perform(get("/api/events/{id}/draw/standings", event).with(organizer(jwtService)))
+			.andExpect(status().isOk());
+
+		jdbc.update("UPDATE tournament SET starts_at = now() WHERE id = ?", tournamentId);
+		mvc.perform(get("/api/events/{id}/results", event)).andExpect(status().isOk());
+	}
+
+	@Test
+	void aDraftIsHiddenFromVisitors() throws Exception {
+		jdbc.update("UPDATE draw SET status = 'DRAFT', published_at = NULL WHERE event_id = ?", event);
+
+		mvc.perform(get("/api/events/{id}/results", event)).andExpect(status().isNotFound());
+		mvc.perform(get("/api/events/{id}/draw/standings", event)).andExpect(status().isNotFound());
+	}
+
 	private List<Map<String, Object>> matches() throws Exception {
 		return JsonPath.read(mvc.perform(get("/api/events/{id}/matches", event))
 			.andReturn()
