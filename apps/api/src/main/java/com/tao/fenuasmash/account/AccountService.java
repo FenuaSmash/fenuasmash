@@ -1,7 +1,10 @@
 package com.tao.fenuasmash.account;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -54,6 +57,13 @@ public class AccountService {
 		UserAccount account = repository.save(new UserAccount(email, passwordEncoder.encode(request.password()),
 				request.role(), request.organizationId()));
 		return AccountResponse.from(account);
+	}
+
+	/** The email of each of these accounts. */
+	public Map<UUID, String> findEmails(Set<UUID> ids) {
+		return repository.findAllById(ids)
+			.stream()
+			.collect(Collectors.toMap(UserAccount::getId, UserAccount::getEmail));
 	}
 
 	private void checkOrganization(CreateAccountRequest request) {
