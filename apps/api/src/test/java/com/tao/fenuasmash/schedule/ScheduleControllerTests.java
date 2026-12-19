@@ -179,6 +179,52 @@ class ScheduleControllerTests extends RegistrationTestSupport {
 	}
 
 	@Test
+	void keepsThePlayingHoursAndPlansAgainFromNow() throws Exception {
+		UUID court = insertCourt(1);
+		jdbc.update("UPDATE tournament SET starts_at = '2026-12-05T18:00:00Z', ends_at = '2026-12-07T04:00:00Z'"
+				+ " WHERE id = ?", tournamentId);
+		UUID event = publishedKnockout();
+		post("", "{\"playingHours\": {\"dayStart\": \"08:00\", \"dayEnd\": \"25:00\"}}")
+			.andExpect(status().isBadRequest());
+		post("", "{\"playingHours\": {\"dayStart\": \"07:00\", \"dayEnd\": \"21:00\", \"timeZone\": \"Mars/Base\"}}")
+			.andExpect(status().isBadRequest());
+		post("", "{\"playingHours\": {\"dayStart\": \"07:00\", \"dayEnd\": \"21:00\"}}")
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.playingHours.dayStart").value("07:00:00"))
+			.andExpect(jsonPath("$.playingHours.timeZone").value("Pacific/Tahiti"));
+		post("/publish", null).andExpect(status().isOk());
+
+		// The first semi-final starts late; the rest is planned again from 10:00 in Tahiti
+		Map<String, Object> semi = matches(event).get(0);
+		jdbc.update("UPDATE match SET status = 'IN_PROGRESS', court_id = ?, started_at = ? WHERE id = ?", court,
+				java.sql.Timestamp.from(java.time.Instant.parse("2026-12-05T19:50:00Z")),
+				UUID.fromString((String) semi.get("id")));
+		post("/replan", "{\"from\": \"2026-12-05T20:00:00Z\"}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.status").value("PUBLISHED"))
+			.andExpect(jsonPath("$.playingHours.dayEnd").value("21:00:00"));
+
+		List<Map<String, Object>> matches = matches(event);
+		// The other semi-final waits for the court: 19:50 + 25 minutes
+		assertThat(matches.get(1).get("plannedStartAt")).isEqualTo("2026-12-05T20:15:00Z");
+		assertThat((String) matches.get(2).get("plannedStartAt")).isGreaterThan("2026-12-05T20:15:00Z");
+		mvc.perform(get("/api/tournaments/{id}/schedule", tournamentId))
+			.andExpect(jsonPath("$.playingHours.dayStart").value("07:00:00"));
+
+		// Without playing hours again
+		post("", "{\"playingHours\": {}}").andExpect(status().isOk())
+			.andExpect(jsonPath("$.playingHours").value(nullValue()));
+	}
+
+	@Test
+	void plansAgainOnlyAComputedSchedule() throws Exception {
+		insertCourt(1);
+		post("/replan", null).andExpect(status().isConflict())
+			.andExpect(jsonPath("$.code").value("SCHEDULE_NOT_GENERATED"));
+		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+			.post("/api/tournaments/{id}/schedule/replan", tournamentId)).andExpect(status().isUnauthorized());
+	}
+
+	@Test
 	void isComputedByOrganizersOnly() throws Exception {
 		mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
 			.post("/api/tournaments/{id}/schedule", tournamentId)).andExpect(status().isUnauthorized());

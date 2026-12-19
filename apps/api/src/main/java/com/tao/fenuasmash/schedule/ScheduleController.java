@@ -38,6 +38,12 @@ class ScheduleController {
 		return service.move(tournamentId, request);
 	}
 
+	@PostMapping("/replan")
+	ScheduleResponse replan(@PathVariable UUID tournamentId,
+			@RequestBody(required = false) ScheduleRequests.Replan request) {
+		return service.replan(tournamentId, (request != null) ? request.from() : null);
+	}
+
 	@PostMapping("/publish")
 	ScheduleResponse publish(@PathVariable UUID tournamentId) {
 		return service.publish(tournamentId);

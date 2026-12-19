@@ -1,7 +1,9 @@
 package com.tao.fenuasmash.schedule;
 
+import java.time.DateTimeException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -55,15 +57,20 @@ public class ScheduleService {
 
 	private final ScheduleEventSettingRepository settings;
 
+	private final SchedulePlayingHoursRepository playingHours;
+
+	static final ZoneId DEFAULT_ZONE = ZoneId.of("Pacific/Tahiti");
+
 	ScheduleService(TournamentService tournamentService, EventService eventService, CourtService courtService,
 			RegistrationService registrationService, MatchService matchService,
-			ScheduleEventSettingRepository settings) {
+			ScheduleEventSettingRepository settings, SchedulePlayingHoursRepository playingHours) {
 		this.tournamentService = tournamentService;
 		this.eventService = eventService;
 		this.courtService = courtService;
 		this.registrationService = registrationService;
 		this.matchService = matchService;
 		this.settings = settings;
+		this.playingHours = playingHours;
 	}
 
 	/** The state of the schedule, its events and its warnings, computed on each read. */
@@ -84,6 +91,9 @@ public class ScheduleService {
 		if (request != null && request.events() != null) {
 			saveSettings(tournamentId, request.events());
 		}
+		if (request != null && request.playingHours() != null) {
+			saveHours(tournamentId, request.playingHours());
+		}
 		SchedulePlanner.Input input = input(tournamentId);
 		if (input.courts().stream().noneMatch(PlanCourt::active)) {
 			throw new ConflictException("NO_ACTIVE_COURT", "Tournament " + tournamentId + " has no active court");
@@ -95,6 +105,28 @@ public class ScheduleService {
 		Map<UUID, PlannedSlot> plan = SchedulePlanner.plan(input);
 		matchService.replacePlan(tournamentId, plan);
 		ScheduleState state = tournamentService.markScheduleGenerated(tournamentId, Instant.now());
+		return toResponse(tournamentId, state, input(tournamentId));
+	}
+
+	/**
+	 * Plans again, from now (or {@code from}), every match not started yet, when the
+	 * tournament runs late or ahead: the matches on a court end their average length after
+	 * their start, then the rest follows with the same rules. A published schedule stays
+	 * published, with the new times.
+	 * @throws ConflictException `SCHEDULE_NOT_GENERATED`, `NO_ACTIVE_COURT`
+	 */
+	@Transactional
+	ScheduleResponse replan(UUID tournamentId, Instant from) {
+		ScheduleState state = generatedState(tournamentId);
+		SchedulePlanner.Input saved = input(tournamentId);
+		if (saved.courts().stream().noneMatch(PlanCourt::active)) {
+			throw new ConflictException("NO_ACTIVE_COURT", "Tournament " + tournamentId + " has no active court");
+		}
+		Instant now = (from != null) ? from : Instant.now();
+		SchedulePlanner.Input input = new SchedulePlanner.Input(saved.tournamentStart(), saved.averageMatchMinutes(),
+				saved.minimumRestMinutes(), saved.events(), saved.courts(), saved.players(), saved.matches(),
+				saved.settings(), saved.hours(), now);
+		matchService.replacePlan(tournamentId, SchedulePlanner.plan(input));
 		return toResponse(tournamentId, state, input(tournamentId));
 	}
 
@@ -125,6 +157,25 @@ public class ScheduleService {
 					"The schedule of tournament " + tournamentId + " is not computed yet");
 		}
 		return state;
+	}
+
+	private void saveHours(UUID tournamentId, ScheduleRequests.PlayingHours hours) {
+		if (hours.dayStart() == null && hours.dayEnd() == null) {
+			playingHours.findById(tournamentId).ifPresent(playingHours::delete);
+			playingHours.flush();
+			return;
+		}
+		if (hours.dayStart() == null || hours.dayEnd() == null || !hours.dayEnd().isAfter(hours.dayStart())) {
+			throw invalid("playingHours needs dayStart and dayEnd, the end after the start");
+		}
+		ZoneId zone;
+		try {
+			zone = (hours.timeZone() != null) ? ZoneId.of(hours.timeZone()) : DEFAULT_ZONE;
+		}
+		catch (DateTimeException ex) {
+			throw invalid("Unknown time zone " + hours.timeZone());
+		}
+		playingHours.saveAndFlush(new SchedulePlayingHours(tournamentId, hours.dayStart(), hours.dayEnd(), zone));
 	}
 
 	private void saveSettings(UUID tournamentId, List<ScheduleRequests.EventSetting> requested) {
@@ -180,13 +231,14 @@ public class ScheduleService {
 				events.stream().map((event) -> new PlanEvent(event.id(), event.plannedDate(), event.plannedEndDate()))
 					.toList(),
 				courts.stream().map((court) -> new PlanCourt(court.id(), court.number(), court.active())).toList(),
-				players, matches, saved);
+				players, matches, saved,
+				playingHours.findById(tournamentId).map(SchedulePlayingHours::toPlanner).orElse(null), null);
 	}
 
 	private static PlanMatch planMatch(MatchResponse match) {
 		return new PlanMatch(match.id(), match.eventId(), match.status(), match.phase(), match.round(), match.number(),
 				match.pool(), match.sideA(), match.sideB(), match.sourceA(), match.sourceB(), match.courtId(),
-				match.plannedStartAt());
+				match.plannedStartAt(), match.startedAt());
 	}
 
 	private static ScheduleResponse toResponse(UUID tournamentId, ScheduleState state, SchedulePlanner.Input input) {
@@ -216,7 +268,9 @@ public class ScheduleService {
 				: SchedulePlanner.check(input);
 		return new ScheduleResponse(tournamentId, state.status(), events, state.generatedAt(), state.publishedAt(),
 				starts.isEmpty() ? null : starts.getFirst(),
-				starts.isEmpty() ? null : starts.getLast().plus(duration), warnings);
+				starts.isEmpty() ? null : starts.getLast().plus(duration), warnings,
+				(input.hours() != null) ? new ScheduleResponse.PlayingHours(input.hours().dayStart(),
+						input.hours().dayEnd(), input.hours().zone().getId()) : null);
 	}
 
 	private static ScheduleResponse.Event eventOf(PlanEvent event, EventSetting setting, List<PlanMatch> matches,

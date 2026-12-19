@@ -1662,6 +1662,10 @@ paths:
         start; `offsetSlots` moves it by that many slots (negative = earlier); `stageStarts`
         holds later stages (e.g. semi-finals and final not before the next morning). Without
         `events`, the saved settings are used.
+
+        `playingHours` (optional) sets the daily playing hours, kept the same way: no match
+        starts before `dayStart` nor ends after `dayEnd`; the rest goes to the next day. An
+        empty object removes them.
       requestBody:
         required: false
         content:
@@ -1675,7 +1679,8 @@ paths:
               schema: { $ref: '#/components/schemas/Schedule' }
         '400':
           $ref: '#/components/responses/BadRequest'
-          # VALIDATION_FAILED (unknown event, offset not between -100 and 100, bad date or stage)
+          # VALIDATION_FAILED (unknown event, offset not between -100 and 100, bad date or stage,
+          # playing hours incomplete or ending before they start, unknown time zone)
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           $ref: '#/components/responses/Conflict'
@@ -1712,6 +1717,41 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
           # SCHEDULE_NOT_GENERATED, MATCH_ALREADY_STARTED, COURT_INACTIVE, SLOT_TAKEN
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /tournaments/{tournamentId}/schedule/replan:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    post:
+      tags: [Schedule]
+      operationId: replanSchedule
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Compute the schedule again from now, when the tournament runs late or ahead
+      description: |
+        Plans again every `SCHEDULED` or `READY` match, with the same rules and settings, but
+        no match before `from` (now when absent). A match on a court holds it, and its players,
+        until it is expected to end: `averageMatchMinutes` after its start, or after `from` when
+        it has not started yet. The status of the schedule does not change: a published
+        schedule stays published, with the new times.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                from: { type: [string, 'null'], format: date-time, description: Now when absent }
+      responses:
+        '200':
+          description: Updated schedule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # SCHEDULE_NOT_GENERATED, NO_ACTIVE_COURT
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -3408,13 +3448,15 @@ components:
       properties:
         code:
           type: string
-          enum: [NO_SLOT, OUTSIDE_SLOT, REST_TOO_SHORT, ORDER, UNSCHEDULED]
+          enum: [NO_SLOT, OUTSIDE_SLOT, REST_TOO_SHORT, ORDER, OUTSIDE_HOURS, UNSCHEDULED]
           description: |
             - `NO_SLOT`: the event has no `plannedDate` (`eventId`)
             - `OUTSIDE_SLOT`: `count` matches of the event start before or end after its slot
             - `REST_TOO_SHORT`: a player of the match does not get `minimumRestMinutes`
               (`matchId`)
             - `ORDER`: the match is placed before a match it depends on ends (`matchId`)
+            - `OUTSIDE_HOURS`: the match starts before or ends after the playing hours
+              (`matchId`)
             - `UNSCHEDULED`: `count` matches to play have no planned time
         eventId: { type: string, format: uuid }
         matchId: { type: string, format: uuid }
@@ -3431,6 +3473,7 @@ components:
         - firstStartAt
         - lastEndAt
         - warnings
+        - playingHours
       properties:
         tournamentId: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/ScheduleStatus' }
@@ -3445,6 +3488,19 @@ components:
         warnings:
           type: array
           items: { $ref: '#/components/schemas/ScheduleWarning' }
+        playingHours:
+          oneOf:
+            - { $ref: '#/components/schemas/PlayingHours' }
+            - { type: 'null' }
+          description: Null when matches are placed at any time
+
+    PlayingHours:
+      type: object
+      required: [dayStart, dayEnd, timeZone]
+      properties:
+        dayStart: { type: string, format: time, example: '07:30:00', description: Local time of the venue }
+        dayEnd: { type: string, format: time, example: '20:00:00' }
+        timeZone: { type: string, example: Pacific/Tahiti }
 
     ScheduleMoveRequest:
       type: object
@@ -3490,6 +3546,13 @@ components:
           type: array
           description: Event order (first = priority) and shifts
           items: { $ref: '#/components/schemas/ScheduleEventSetting' }
+        playingHours:
+          type: object
+          description: Daily playing hours; `{}` removes them
+          properties:
+            dayStart: { type: [string, 'null'], format: time, example: '07:30' }
+            dayEnd: { type: [string, 'null'], format: time, example: '20:00' }
+            timeZone: { type: [string, 'null'], description: 'Pacific/Tahiti when absent' }
 
     ScheduleStage:
       type: string
