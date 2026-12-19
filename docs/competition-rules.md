@@ -112,6 +112,8 @@ A **team manager** (`TEAM_MANAGER` account, created by the admin) manages the te
 
 The line-up of the opponent stays hidden from a manager until the deadline, so that nobody adapts to it. The team rules are locked once a line-up was entered.
 
+**Matches of a tie**: once both line-ups are validated, the application creates the matches of the tie, one per match of the composition, between the two teams, with the players of each line-up. If the organizer then fixes a line-up, the players of the matches not started yet follow; a match already called or played keeps its players. Several matches of a tie are played at the same time, so a match waits only while one of **its players** is on another court. The result of the tie counts the matches won by each team (1 match = 1 point). Ties follow their own start time: their matches are not placed by the schedule.
+
 ## Events
 
 The organizer creates the events **before** opening registrations, so that each player registers directly in the right one. An event is a discipline and a category.
