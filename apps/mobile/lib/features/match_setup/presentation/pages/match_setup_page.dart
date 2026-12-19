@@ -153,6 +153,19 @@ class _MatchSetupPageState extends State<MatchSetupPage> {
     if (match.round != null) {
       tournamentPhaseController.text = l10n.courtMatchRound(match.round!);
     }
+    // A match of a tie: the players come from the validated line-ups
+    final tie = match.tie;
+    if (tie != null) {
+      tournamentPhaseController.text = tie.label;
+      final fields = [
+        (tie.playersA, teamAPlayer1Controller, teamAPlayer2Controller),
+        (tie.playersB, teamBPlayer1Controller, teamBPlayer2Controller),
+      ];
+      for (final (players, first, second) in fields) {
+        first.text = players.isNotEmpty ? players[0] : '';
+        second.text = players.length > 1 ? players[1] : '';
+      }
+    }
   }
 
   void _refreshPage() {

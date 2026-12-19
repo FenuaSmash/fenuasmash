@@ -759,4 +759,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get courtMatchReplace => 'Open';
+
+  @override
+  String courtMatchTiePlayers(String teamA, String teamB) {
+    return '$teamA vs $teamB';
+  }
+
+  @override
+  String get courtMatchTieOpenHint =>
+      'Tap to check the players of the line-ups and start.';
 }

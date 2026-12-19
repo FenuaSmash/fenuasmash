@@ -761,4 +761,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get courtMatchReplace => 'Ouvrir';
+
+  @override
+  String courtMatchTiePlayers(String teamA, String teamB) {
+    return '$teamA contre $teamB';
+  }
+
+  @override
+  String get courtMatchTieOpenHint =>
+      'Touche pour vérifier les joueurs des compositions et commencer.';
 }

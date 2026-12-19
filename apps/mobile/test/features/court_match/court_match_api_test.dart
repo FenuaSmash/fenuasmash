@@ -128,6 +128,53 @@ void main() {
     expect(match.category, isNull);
   });
 
+  group('a match of a tie', () {
+    setUp(() {
+      routes['/api/tablets/me/match'] = (r) =>
+          json(r, 200, matchJson(tieId: tieId));
+      routes['/api/ties/$tieId/matches'] = (r) =>
+          json(r, 200, tieMatchesJson());
+    });
+
+    test('comes with the players of the line-ups', () async {
+      final match = (await api.fetch(session) as CourtMatchFound).match;
+
+      expect(match.tieId, tieId);
+      expect(match.tie, tieMatch);
+      final ties = received.firstWhere(
+        (request) => request.uri.path == '/api/ties/$tieId/matches',
+      );
+      // The names of the players are not public: the token is sent
+      expect(ties.headers.value('authorization'), 'Bearer fst_secret');
+    });
+
+    test('reads the players once per match', () async {
+      final known = (await api.fetch(session) as CourtMatchFound).match;
+      received.clear();
+
+      final match =
+          (await api.fetch(session, known: known) as CourtMatchFound).match;
+
+      expect(received.map((r) => r.uri.path), ['/api/tablets/me/match']);
+      expect(match.tie, tieMatch);
+    });
+
+    test('is shown without players when they cannot be read', () async {
+      routes['/api/ties/$tieId/matches'] = (r) => status(r, 403);
+
+      final match = (await api.fetch(session) as CourtMatchFound).match;
+
+      expect(match.tieId, tieId);
+      expect(match.tie, isNull);
+    });
+  });
+
+  test('a match out of a tie does not read any tie', () async {
+    await api.fetch(session);
+
+    expect(received.where((r) => r.uri.path.startsWith('/api/ties')), isEmpty);
+  });
+
   test('204 means the court is free', () async {
     routes['/api/tablets/me/match'] = (r) => status(r, 204);
 

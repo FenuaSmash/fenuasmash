@@ -35,9 +35,11 @@ final class CourtMatchUnreachable extends CourtMatchResult {
 
 /// Reads the match on the court of the tablet.
 abstract interface class CourtMatchApi {
-  /// `GET /tablets/me/match`, then the names of its tournament and event.
+  /// `GET /tablets/me/match`, then the names of its tournament and event, and
+  /// for a match of a tie its players (`GET /ties/{id}/matches`).
   /// [known] is the last match read: its labels are reused when the tournament
-  /// and the event did not change, so that polling costs one request.
+  /// and the event did not change, and its players when the match did not
+  /// change, so that polling costs one request.
   Future<CourtMatchResult> fetch(TabletSession session, {CourtMatch? known});
 }
 
@@ -82,16 +84,18 @@ class HttpCourtMatchApi implements CourtMatchApi {
       return const CourtMatchUnreachable();
     }
 
+    final tie = await _tieOf(session, match, known);
     if (known != null &&
         known.tournamentId == match.tournamentId &&
         known.eventId == match.eventId &&
         known.eventName != null) {
       return CourtMatchFound(
-        match.withLabels(
+        match.copyWith(
           tournamentName: known.tournamentName,
           eventName: known.eventName,
           discipline: known.discipline,
           categoryLabel: known.categoryLabel,
+          tie: tie,
         ),
       );
     }
@@ -103,13 +107,45 @@ class HttpCourtMatchApi implements CourtMatchApi {
       _readOrNull(session.apiBaseUri, ['events', match.eventId]),
     ).wait;
     return CourtMatchFound(
-      match.withLabels(
+      match.copyWith(
         tournamentName: _string(tournament?['name']),
         eventName: _string(event?['name']),
         discipline: _string(event?['discipline']),
         categoryLabel: _string(event?['categoryLabel']),
+        tie: tie,
       ),
     );
+  }
+
+  /// The players of a match of a tie: read once per match, the line-ups do
+  /// not change once validated. Null when the match is not part of a tie, or
+  /// when they cannot be read (the umpire then types the names).
+  Future<TieMatchInfo?> _tieOf(
+    TabletSession session,
+    CourtMatch match,
+    CourtMatch? known,
+  ) async {
+    final tieId = match.tieId;
+    if (tieId == null) {
+      return null;
+    }
+    if (known != null && known.id == match.id && known.tie != null) {
+      return known.tie;
+    }
+    try {
+      final response = await _getAny(session.apiBaseUri, [
+        'ties',
+        tieId,
+        'matches',
+      ], token: session.accessToken).timeout(timeout);
+      return response.status == HttpStatus.ok
+          ? TieMatchInfo.fromTieMatches(response.json, match.id)
+          : null;
+    } on TimeoutException {
+      return null;
+    } on IOException {
+      return null;
+    }
   }
 
   void close() => _client.close(force: true);
@@ -135,6 +171,21 @@ class HttpCourtMatchApi implements CourtMatchApi {
     List<String> path, {
     String? token,
   }) async {
+    final response = await _getAny(apiBaseUri, path, token: token);
+    final json = response.json;
+    return (
+      status: response.status,
+      json: json is Map<String, dynamic> ? json : null,
+    );
+  }
+
+  /// A GET whose answer is any JSON: an object, a list, or null when it is
+  /// not JSON.
+  Future<({int status, Object? json})> _getAny(
+    Uri apiBaseUri,
+    List<String> path, {
+    String? token,
+  }) async {
     final uri = apiBaseUri.replace(
       pathSegments: [
         ...apiBaseUri.pathSegments.where((segment) => segment.isNotEmpty),
@@ -148,10 +199,9 @@ class HttpCourtMatchApi implements CourtMatchApi {
     }
     final response = await request.close();
     final text = await response.transform(utf8.decoder).join();
-    Map<String, dynamic>? json;
+    Object? json;
     try {
-      final decoded = jsonDecode(text);
-      json = decoded is Map<String, dynamic> ? decoded : null;
+      json = jsonDecode(text);
     } on FormatException {
       json = null;
     }

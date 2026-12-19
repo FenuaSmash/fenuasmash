@@ -83,8 +83,15 @@ class _CourtMatchCardState extends State<CourtMatchCard> {
             },
             [
               _describe(match, l10n),
+              if (match.tie != null)
+                l10n.courtMatchTiePlayers(
+                  match.tie!.playersA.join(' / '),
+                  match.tie!.playersB.join(' / '),
+                ),
               (widget.isResumable?.call(match) ?? false)
                   ? l10n.courtMatchResumeHint
+                  : match.tie != null
+                  ? l10n.courtMatchTieOpenHint
                   : l10n.courtMatchOpenHint,
             ],
           ),
@@ -165,6 +172,7 @@ class _CourtMatchCardState extends State<CourtMatchCard> {
   static String _describe(CourtMatch match, AppLocalizations l10n) {
     return [
       match.eventName ?? l10n.courtMatchUnknownEvent,
+      if (match.tie != null) match.tie!.label,
       if (match.round != null) l10n.courtMatchRound(match.round!),
       if (match.games.isNotEmpty)
         match.games.map((game) => '${game.a}-${game.b}').join(' '),
