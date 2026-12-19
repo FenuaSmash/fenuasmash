@@ -2,6 +2,7 @@ package com.tao.fenuasmash.account;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
+import java.util.UUID;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -20,7 +21,7 @@ public class AccountService {
 	 * Club accounts will come with the club records, as each one is linked to its
 	 * club; player accounts come with online registration.
 	 */
-	private static final Set<UserRole> CREATABLE_ROLES = Set.of(UserRole.ORGANIZER);
+	private static final Set<UserRole> CREATABLE_ROLES = Set.of(UserRole.ORGANIZER, UserRole.TEAM_MANAGER);
 
 	/** bcrypt ignores everything after 72 bytes, so longer passwords are refused. */
 	private static final int MAX_PASSWORD_BYTES = 72;
@@ -41,7 +42,7 @@ public class AccountService {
 	@Transactional
 	public AccountResponse create(CreateAccountRequest request) {
 		if (!CREATABLE_ROLES.contains(request.role())) {
-			throw new InvalidRequestException("INVALID_ROLE", "Only ORGANIZER accounts can be created for now");
+			throw new InvalidRequestException("INVALID_ROLE", "Only ORGANIZER and TEAM_MANAGER accounts can be created for now");
 		}
 		if (request.password().getBytes(StandardCharsets.UTF_8).length > MAX_PASSWORD_BYTES) {
 			throw new FieldValidationException("password", "must be at most " + MAX_PASSWORD_BYTES + " bytes");
@@ -54,6 +55,11 @@ public class AccountService {
 		UserAccount account = repository.save(new UserAccount(email, passwordEncoder.encode(request.password()),
 				request.role(), request.organizationId()));
 		return AccountResponse.from(account);
+	}
+
+	/** Whether this account exists with this role. */
+	public boolean hasRole(UUID accountId, UserRole role) {
+		return repository.findById(accountId).map((account) -> account.getRole() == role).orElse(false);
 	}
 
 	private void checkOrganization(CreateAccountRequest request) {

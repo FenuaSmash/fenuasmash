@@ -1,0 +1,261 @@
+package com.tao.fenuasmash.team;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.tao.fenuasmash.common.error.ConflictException;
+import com.tao.fenuasmash.common.error.ForbiddenException;
+import com.tao.fenuasmash.common.error.InvalidRequestException;
+import com.tao.fenuasmash.common.error.NotFoundException;
+import com.tao.fenuasmash.common.security.TokenClaims;
+import com.tao.fenuasmash.event.EventResponse;
+import com.tao.fenuasmash.event.EventService;
+import com.tao.fenuasmash.player.PlayerSummary;
+import com.tao.fenuasmash.tournament.Discipline;
+import com.tao.fenuasmash.tournament.TournamentResponse;
+
+/**
+ * The ties of a team event, and the line-up each team enters for a tie: by its manager before
+ * the deadline, checked against the team rules, then validated by the organizer.
+ */
+@Service
+@Transactional(readOnly = true)
+public class TieService {
+
+	private final TieRepository repository;
+
+	private final TieLineupRepository lineupRepository;
+
+	private final TeamRepository teamRepository;
+
+	private final TeamService teamService;
+
+	private final EventService eventService;
+
+	private final Clock clock = Clock.systemUTC();
+
+	TieService(TieRepository repository, TieLineupRepository lineupRepository, TeamRepository teamRepository,
+			TeamService teamService, EventService eventService) {
+		this.repository = repository;
+		this.lineupRepository = lineupRepository;
+		this.teamRepository = teamRepository;
+		this.teamService = teamService;
+		this.eventService = eventService;
+	}
+
+	List<TieResponse> findAllByEvent(UUID eventId) {
+		eventService.findById(eventId);
+		return toResponses(repository.findAllByEventIdOrderByStartsAt(eventId));
+	}
+
+	TieResponse findById(UUID id) {
+		return toResponses(List.of(getTie(id))).get(0);
+	}
+
+	@Transactional
+	TieResponse create(UUID eventId, TeamRequests.CreateTie request) {
+		EventResponse event = eventService.findById(eventId);
+		teamService.teamTournament(event.tournamentId());
+		teamService.getRules(event.tournamentId());
+		if (request.teamAId().equals(request.teamBId())) {
+			throw new InvalidRequestException("SAME_TEAM", "A team cannot play against itself");
+		}
+		for (UUID teamId : List.of(request.teamAId(), request.teamBId())) {
+			Team team = teamRepository.findById(teamId)
+				.orElseThrow(() -> new InvalidRequestException("INVALID_TEAM", "Team " + teamId + " does not exist"));
+			if (!team.getEventId().equals(eventId)) {
+				throw new InvalidRequestException("INVALID_TEAM", "Team " + teamId + " is not in event " + eventId);
+			}
+		}
+		Tie tie = new Tie(event.tournamentId(), eventId, request.teamAId(), request.teamBId(), request.startsAt());
+		return findById(repository.save(tie).getId());
+	}
+
+	@Transactional
+	TieResponse reschedule(UUID id, TeamRequests.RescheduleTie request) {
+		Tie tie = getTie(id);
+		tie.reschedule(request.startsAt());
+		return findById(id);
+	}
+
+	@Transactional
+	void delete(UUID id) {
+		repository.delete(getTie(id));
+	}
+
+	/**
+	 * The line-up of a team. Its manager and the organizer see it at once; the manager of the
+	 * other team only after the deadline, so that nobody adapts to the line-up of the opponent.
+	 */
+	LineupResponse findLineup(UUID tieId, UUID teamId, TokenClaims claims) {
+		Tie tie = getTie(tieId);
+		Team team = teamOf(tie, teamId);
+		if (!TeamAccess.canManage(team, claims)) {
+			Team opponent = teamService.getTeam(tie.opponentOf(teamId));
+			boolean deadlinePassed = !clock.instant().isBefore(deadline(tie));
+			if (!opponent.isManagedBy(claims.userId()) || !deadlinePassed) {
+				throw new ForbiddenException("LINEUP_HIDDEN",
+						"The line-up of team " + team.getName() + " is shown to its opponent after the deadline");
+			}
+		}
+		TieLineup lineup = lineupRepository.findByTieIdAndTeamId(tieId, teamId)
+			.orElseThrow(() -> new NotFoundException("Lineup", teamId));
+		return toResponse(lineup, teamService.getRules(tie.getTournamentId()).getSlots(), teamService.members(team));
+	}
+
+	/**
+	 * Enters the line-up of a team, checked against the team rules. A team manager does it
+	 * before the deadline, and not once the line-up is validated; the organizer may still fix
+	 * it afterwards. The line-up then waits for the organizer again.
+	 */
+	@Transactional
+	LineupResponse saveLineup(UUID tieId, UUID teamId, TeamRequests.SaveLineup request, TokenClaims claims) {
+		Tie tie = getTie(tieId);
+		Team team = teamOf(tie, teamId);
+		TeamAccess.checkCanManage(team, claims);
+		TieLineup lineup = lineupRepository.findByTieIdAndTeamId(tieId, teamId)
+			.orElseGet(() -> new TieLineup(tieId, teamId));
+		if (!TeamAccess.isOrganizer(claims)) {
+			if (!clock.instant().isBefore(deadline(tie))) {
+				throw new ConflictException("LINEUP_DEADLINE_PASSED",
+						"Line-ups of this tie had to be entered before " + deadline(tie));
+			}
+			if (lineup.getStatus() == LineupStatus.VALIDATED) {
+				throw new ConflictException("LINEUP_ALREADY_VALIDATED",
+						"The line-up was validated by the organizer: ask the organizer to change it");
+			}
+		}
+		Map<Integer, List<UUID>> playersBySlot = new LinkedHashMap<>();
+		for (TeamRequests.SlotPlayers slot : request.slots()) {
+			if (playersBySlot.put(slot.slot(), List.copyOf(slot.playerIds())) != null) {
+				throw new InvalidRequestException("DUPLICATE_SLOT", "Match " + slot.slot() + " is given twice");
+			}
+		}
+		Map<UUID, PlayerSummary> members = teamService.members(team);
+		List<Discipline> slots = check(tie, members, playersBySlot);
+		lineup.submit(sorted(playersBySlot), clock.instant());
+		return toResponse(lineupRepository.save(lineup), slots, members);
+	}
+
+	/** The organizer accepts a submitted line-up, checked again: the team may have changed. */
+	@Transactional
+	LineupResponse validateLineup(UUID tieId, UUID teamId) {
+		Tie tie = getTie(tieId);
+		Team team = teamOf(tie, teamId);
+		TieLineup lineup = submittedLineup(tieId, teamId);
+		Map<UUID, PlayerSummary> members = teamService.members(team);
+		List<Discipline> slots = check(tie, members, lineup.playersBySlot());
+		lineup.validate(clock.instant());
+		return toResponse(lineup, slots, members);
+	}
+
+	@Transactional
+	LineupResponse rejectLineup(UUID tieId, UUID teamId, String reason) {
+		Tie tie = getTie(tieId);
+		Team team = teamOf(tie, teamId);
+		TieLineup lineup = submittedLineup(tieId, teamId);
+		lineup.reject(reason.strip(), clock.instant());
+		return toResponse(lineup, teamService.getRules(tie.getTournamentId()).getSlots(), teamService.members(team));
+	}
+
+	private List<Discipline> check(Tie tie, Map<UUID, PlayerSummary> members, Map<Integer, List<UUID>> playersBySlot) {
+		TeamRules rules = teamService.getRules(tie.getTournamentId());
+		TournamentResponse tournament = teamService.teamTournament(tie.getTournamentId());
+		List<LineupIssue> issues = LineupRules.check(rules, members, rules.getSlots(), playersBySlot,
+				tournament.forbiddenCombinations());
+		if (!issues.isEmpty()) {
+			throw new InvalidLineupException(issues);
+		}
+		return rules.getSlots();
+	}
+
+	private TieLineup submittedLineup(UUID tieId, UUID teamId) {
+		TieLineup lineup = lineupRepository.findByTieIdAndTeamId(tieId, teamId)
+			.orElseThrow(() -> new NotFoundException("Lineup", teamId));
+		if (lineup.getStatus() != LineupStatus.SUBMITTED) {
+			throw new ConflictException("LINEUP_NOT_SUBMITTED", "The line-up is " + lineup.getStatus()
+					+ ": only a submitted line-up can be reviewed");
+		}
+		return lineup;
+	}
+
+	private Instant deadline(Tie tie) {
+		return tie.lineupDeadline(teamService.getRules(tie.getTournamentId()).getLineupDeadlineMinutes());
+	}
+
+	private Team teamOf(Tie tie, UUID teamId) {
+		if (!tie.involves(teamId)) {
+			throw new NotFoundException("Team", teamId);
+		}
+		return teamService.getTeam(teamId);
+	}
+
+	Tie getTie(UUID id) {
+		return repository.findById(id).orElseThrow(() -> new NotFoundException("Tie", id));
+	}
+
+	private static Map<Integer, List<UUID>> sorted(Map<Integer, List<UUID>> playersBySlot) {
+		Map<Integer, List<UUID>> sorted = new LinkedHashMap<>();
+		playersBySlot.keySet().stream().sorted().forEach((slot) -> sorted.put(slot, playersBySlot.get(slot)));
+		return sorted;
+	}
+
+	private List<TieResponse> toResponses(List<Tie> ties) {
+		if (ties.isEmpty()) {
+			return List.of();
+		}
+		Map<List<UUID>, LineupStatus> statuses = new LinkedHashMap<>();
+		for (TieLineup lineup : lineupRepository.findAllByTieIdIn(ties.stream().map(Tie::getId).toList())) {
+			statuses.put(key(lineup.getTieId(), lineup.getTeamId()), lineup.getStatus());
+		}
+		Map<UUID, Integer> deadlines = new LinkedHashMap<>();
+		List<TieResponse> responses = new ArrayList<>();
+		for (Tie tie : ties) {
+			int minutes = deadlines.computeIfAbsent(tie.getTournamentId(),
+					(id) -> teamService.getRules(id).getLineupDeadlineMinutes());
+			responses.add(new TieResponse(tie.getId(), tie.getTournamentId(), tie.getEventId(),
+					ref(tie.getTeamAId()), ref(tie.getTeamBId()), tie.getStartsAt(), tie.lineupDeadline(minutes),
+					statuses.get(key(tie.getId(), tie.getTeamAId())), statuses.get(key(tie.getId(), tie.getTeamBId())),
+					tie.getCreatedAt()));
+		}
+		return responses;
+	}
+
+	private static List<UUID> key(UUID tieId, UUID teamId) {
+		return List.of(tieId, teamId);
+	}
+
+	private TieResponse.TeamRef ref(UUID teamId) {
+		Team team = teamService.getTeam(teamId);
+		return new TieResponse.TeamRef(team.getId(), team.getName());
+	}
+
+	private static LineupResponse toResponse(TieLineup lineup, List<Discipline> disciplines,
+			Map<UUID, PlayerSummary> members) {
+		Map<Integer, List<UUID>> playersBySlot = lineup.playersBySlot();
+		List<LineupResponse.Slot> slots = new ArrayList<>();
+		for (TeamRulesResponse.Slot slot : TeamRulesResponse.slots(disciplines)) {
+			List<LineupResponse.LineupPlayer> players = playersBySlot.getOrDefault(slot.slot(), List.of())
+				.stream()
+				.map((id) -> {
+					PlayerSummary player = members.get(id);
+					return (player != null)
+							? new LineupResponse.LineupPlayer(id, player.firstName(), player.lastName(), player.gender())
+							: new LineupResponse.LineupPlayer(id, null, null, null);
+				})
+				.toList();
+			slots.add(new LineupResponse.Slot(slot.slot(), slot.discipline(), slot.label(), players));
+		}
+		return new LineupResponse(lineup.getTieId(), lineup.getTeamId(), lineup.getStatus(), slots,
+				lineup.getSubmittedAt(), lineup.getReviewedAt(), lineup.getRejectionReason());
+	}
+
+}
