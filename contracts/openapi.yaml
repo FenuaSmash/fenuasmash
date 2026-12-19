@@ -37,7 +37,7 @@ info:
 
     | Role | Can |
     |---|---|
-    | (public) | Read organizations, tournaments, events, courts, matches and clubs |
+    | (public) | Read organizations, tournaments, events, courts, matches and clubs; send the online registration form |
     | `ADMIN` | Create accounts and organizations |
     | `ORGANIZER` | Manage tournaments, events, courts, matches, clubs, players and registrations |
     | `CLUB` | Read players and registrations (planned: only the players of its club) |
@@ -2216,6 +2216,155 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  # ---------------------------------------------------------------- Online registrations
+  /events/{eventId}/registration-requests:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Registrations]
+      operationId: submitRegistrationRequest
+      security: []
+      summary: Send the online registration form of an event (no account needed)
+      description: |
+        A player (and a partner in doubles), or a team in a team tournament, asks to enter the
+        event. Nothing is registered until the organizer accepts it. What can be checked
+        without a profile is checked at once: gender of the discipline, birth years, draw not
+        published, no other pending request for the same player (name and birth date) or team.
+        At most 20 forms per hour from one connection (`429 TOO_MANY_REGISTRATION_REQUESTS`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistrationRequestForm' }
+      responses:
+        '201':
+          description: Recorded, waiting for the organizer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (player or team missing, partner in singles), INVALID_CLUB,
+          # PLAYER_NOT_ELIGIBLE, PARTNER_NOT_ELIGIBLE
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # DRAW_PUBLISHED, REQUEST_ALREADY_PENDING
+        '429':
+          description: '`TOO_MANY_REGISTRATION_REQUESTS`, with a `Retry-After` header'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+
+  /tournaments/{tournamentId}/registration-requests:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Registrations]
+      operationId: listRegistrationRequests
+      x-roles: [ADMIN, ORGANIZER]
+      summary: The online registrations of a tournament, oldest first
+      parameters:
+        - name: status
+          in: query
+          description: Only this status; all of them without it
+          schema: { $ref: '#/components/schemas/RegistrationRequestStatus' }
+      responses:
+        '200':
+          description: The requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RegistrationRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /registration-requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Registrations]
+      operationId: getRegistrationRequest
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Get an online registration
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /registration-requests/{requestId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Registrations]
+      operationId: acceptRegistrationRequest
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Accept a pending online registration
+      description: |
+        A team is created in the event. For players, each one gets the profile picked by the
+        organizer (`playerId`, `partnerId`), else the profile with the same name and birth date
+        (`existingPlayerId`), else a new profile. The registration is then created with every
+        rule of a registration; when a rule fails, nothing is kept and the request stays pending.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptRegistrationRequest' }
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (namesakes: pick playerId or partnerId), INVALID_PLAYER, and the
+          # codes of POST /events/{eventId}/registrations
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # REQUEST_ALREADY_REVIEWED, EVENT_FULL, ALREADY_REGISTERED, DRAW_PUBLISHED, TEAM_NAME_ALREADY_USED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /registration-requests/{requestId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Registrations]
+      operationId: rejectRegistrationRequest
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Reject a pending online registration, with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # REQUEST_ALREADY_REVIEWED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -2263,6 +2412,11 @@ components:
       schema: { type: string, format: uuid }
     PlayerId:
       name: playerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestId:
+      name: requestId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -4224,3 +4378,88 @@ components:
             issues:
               type: array
               items: { $ref: '#/components/schemas/LineupIssue' }
+
+    # ------------------------------------------------------------ Online registrations
+    RegistrationRequestStatus:
+      type: string
+      description: 'PENDING: waiting for the organizer. ACCEPTED: registered (or team created). REJECTED: refused'
+      enum: [PENDING, ACCEPTED, REJECTED]
+
+    RegistrationRequestKind:
+      type: string
+      description: 'PLAYER: singles, or doubles looking for a partner. PAIR: a doubles pair. TEAM: a team'
+      enum: [PLAYER, PAIR, TEAM]
+
+    RequestedPlayerForm:
+      type: object
+      required: [firstName, lastName, gender, birthDate, clubId]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        gender: { $ref: '#/components/schemas/Gender' }
+        birthDate: { type: string, format: date }
+        clubId: { type: string, format: uuid, description: A club of GET /clubs }
+
+    RegistrationRequestForm:
+      type: object
+      required: [email]
+      description: '`player` (and `partner` in doubles) in an individual tournament, `team` in a team tournament'
+      properties:
+        email: { type: string, format: email, maxLength: 254, description: Where the organizer answers }
+        phone: { type: [string, 'null'], maxLength: 30 }
+        player: { $ref: '#/components/schemas/RequestedPlayerForm' }
+        partner: { $ref: '#/components/schemas/RequestedPlayerForm' }
+        team:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 100 }
+            clubId: { type: [string, 'null'], format: uuid }
+
+    RequestedPlayer:
+      allOf:
+        - $ref: '#/components/schemas/RequestedPlayerForm'
+        - type: object
+          required: [existingPlayerId]
+          properties:
+            existingPlayerId:
+              type: [string, 'null']
+              format: uuid
+              description: |
+                The profile with the same name (case and accent insensitive) and birth date, used
+                when the request is accepted; null when none (a profile is created) or several
+                (the organizer picks one)
+
+    RegistrationRequest:
+      type: object
+      required: [id, tournamentId, eventId, kind, status, email, player, partner, phone, teamName, teamClubId,
+        submittedAt, reviewedAt, rejectionReason, registrationId, teamId]
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/RegistrationRequestKind' }
+        status: { $ref: '#/components/schemas/RegistrationRequestStatus' }
+        email: { type: string }
+        player:
+          oneOf:
+            - { $ref: '#/components/schemas/RequestedPlayer' }
+            - { type: 'null' }
+        partner:
+          oneOf:
+            - { $ref: '#/components/schemas/RequestedPlayer' }
+            - { type: 'null' }
+        phone: { type: [string, 'null'] }
+        teamName: { type: [string, 'null'] }
+        teamClubId: { type: [string, 'null'], format: uuid }
+        submittedAt: { type: string, format: date-time }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        rejectionReason: { type: [string, 'null'] }
+        registrationId: { type: [string, 'null'], format: uuid, description: Created when accepted (players) }
+        teamId: { type: [string, 'null'], format: uuid, description: Created when accepted (teams) }
+
+    AcceptRegistrationRequest:
+      type: object
+      properties:
+        playerId: { type: [string, 'null'], format: uuid, description: The existing profile of the player }
+        partnerId: { type: [string, 'null'], format: uuid, description: The existing profile of the partner }

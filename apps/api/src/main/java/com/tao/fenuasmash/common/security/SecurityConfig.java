@@ -50,6 +50,9 @@ class SecurityConfig {
 				.permitAll()
 				.requestMatchers(HttpMethod.POST, "/api/auth/login", "/api/tablets/pair")
 				.permitAll()
+				// The online registration form: no account, limited per client IP
+				.requestMatchers(HttpMethod.POST, "/api/events/*/registration-requests")
+				.permitAll()
 				// Accounts only: a tablet has no account
 				.requestMatchers(HttpMethod.GET, "/api/auth/me")
 				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB", "PLAYER", "TEAM_MANAGER")
@@ -71,6 +74,9 @@ class SecurityConfig {
 				.requestMatchers(HttpMethod.POST, "/api/organizations")
 				.hasRole("ADMIN")
 				// Player records hold birth dates and contact details: only organizers, the admin and clubs read them
+				// Online registrations hold birth dates and emails: organizers only
+				.requestMatchers("/api/tournaments/*/registration-requests", "/api/registration-requests/**")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				.requestMatchers(HttpMethod.GET, "/api/players", "/api/players/**", "/api/registrations/**",
 						"/api/tournaments/*/registrations", "/api/tournaments/*/registrations/**",
 						"/api/events/*/registrations", "/api/events/*/eligible-players", "/api/events/*/draw")

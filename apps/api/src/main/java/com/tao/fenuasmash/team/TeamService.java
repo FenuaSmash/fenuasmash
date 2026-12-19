@@ -127,6 +127,15 @@ public class TeamService {
 		return toResponse(repository.save(team), claims);
 	}
 
+	/**
+	 * Creates a team accepted from an online registration, with the same checks as
+	 * {@link #create}.
+	 */
+	@Transactional
+	public UUID createAccepted(UUID eventId, String name, UUID clubId) {
+		return create(eventId, new TeamRequests.SaveTeam(name, clubId, null), null).id();
+	}
+
 	@Transactional
 	TeamResponse update(UUID id, TeamRequests.SaveTeam request, TokenClaims claims) {
 		Team team = getTeam(id);
