@@ -2053,9 +2053,35 @@ paths:
       tags: [Teams]
       operationId: deleteTie
       x-roles: [ADMIN, ORGANIZER]
-      summary: Delete a tie and its line-ups
+      summary: Delete a tie, its line-ups and its matches
       responses:
         '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_STARTED (a match of the tie is on a court or over)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/matches:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    get:
+      tags: [Teams]
+      operationId: listTieMatches
+      x-roles: [ADMIN, ORGANIZER, CLUB, TEAM_MANAGER, TABLET]
+      summary: The matches of a tie, in playing order, with the names of their players
+      description: |
+        Created when both line-ups are validated: one match per slot, side A = team A. Player
+        names are not public; the umpire tablet reads them to show who plays.
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TieMatch' }
         '404': { $ref: '#/components/responses/NotFound' }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2135,7 +2161,11 @@ paths:
       operationId: validateLineup
       x-roles: [ADMIN, ORGANIZER]
       summary: Validate a submitted line-up
-      description: The line-up is checked again, since the team may have changed since.
+      description: |
+        The line-up is checked again, since the team may have changed since. Once both
+        line-ups of the tie are validated, their players are placed in the matches of the tie
+        (see `GET /ties/{tieId}/matches`): the matches are created the first time, and a later
+        validation moves the players of the matches not started yet.
       responses:
         '200':
           description: Validated
@@ -2150,7 +2180,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           $ref: '#/components/responses/Conflict'
-          # LINEUP_NOT_SUBMITTED
+          # LINEUP_NOT_SUBMITTED, MATCH_ALREADY_STARTED (its players would change)
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -2978,6 +3008,21 @@ components:
           type: [string, 'null']
           format: uuid
           description: Court in the schedule (the real court is `courtId`)
+        tieId:
+          type: [string, 'null']
+          format: uuid
+          description: The tie of a team match; its `sideA` and `sideB` are then the two teams
+        tieSlot:
+          type: [integer, 'null']
+          minimum: 1
+          description: The match of the tie composition it plays (see `TieSlot`)
+        playersA:
+          type: [array, 'null']
+          description: In a tie, the players of team A for this match (from the validated line-up); null otherwise
+          items: { type: string, format: uuid }
+        playersB:
+          type: [array, 'null']
+          items: { type: string, format: uuid }
 
     CreateMatchRequest:
       type: object
@@ -4067,7 +4112,8 @@ components:
 
     Tie:
       type: object
-      required: [id, tournamentId, eventId, teamA, teamB, startsAt, lineupDeadline, lineupA, lineupB, createdAt]
+      required: [id, tournamentId, eventId, teamA, teamB, startsAt, lineupDeadline, lineupA, lineupB, matchCount,
+        pointsA, pointsB, createdAt]
       properties:
         id: { type: string, format: uuid }
         tournamentId: { type: string, format: uuid }
@@ -4085,6 +4131,9 @@ components:
           oneOf:
             - { $ref: '#/components/schemas/LineupStatus' }
             - { type: 'null' }
+        matchCount: { type: integer, description: Created once both line-ups are validated }
+        pointsA: { type: integer, description: 'Matches won by team A: 1 match won = 1 point' }
+        pointsB: { type: integer }
         createdAt: { type: string, format: date-time }
 
     LineupRequest:
@@ -4151,6 +4200,21 @@ components:
         slot: { type: [integer, 'null'], description: The match concerned }
         playerId: { type: [string, 'null'], format: uuid, description: The player concerned }
         message: { type: string }
+
+    TieMatch:
+      type: object
+      required: [slot, discipline, label, match, playersA, playersB]
+      properties:
+        slot: { type: integer }
+        discipline: { $ref: '#/components/schemas/Discipline' }
+        label: { type: string, example: MS1 }
+        match: { $ref: '#/components/schemas/Match' }
+        playersA:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+        playersB:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
 
     LineupProblem:
       allOf:

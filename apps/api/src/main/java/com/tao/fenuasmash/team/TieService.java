@@ -18,6 +18,11 @@ import com.tao.fenuasmash.common.error.NotFoundException;
 import com.tao.fenuasmash.common.security.TokenClaims;
 import com.tao.fenuasmash.event.EventResponse;
 import com.tao.fenuasmash.event.EventService;
+import com.tao.fenuasmash.match.MatchResponse;
+import com.tao.fenuasmash.match.MatchService;
+import com.tao.fenuasmash.match.MatchSide;
+import com.tao.fenuasmash.match.MatchStatus;
+import com.tao.fenuasmash.match.TieMatchPlayers;
 import com.tao.fenuasmash.player.PlayerSummary;
 import com.tao.fenuasmash.tournament.Discipline;
 import com.tao.fenuasmash.tournament.TournamentResponse;
@@ -40,15 +45,18 @@ public class TieService {
 
 	private final EventService eventService;
 
+	private final MatchService matchService;
+
 	private final Clock clock = Clock.systemUTC();
 
 	TieService(TieRepository repository, TieLineupRepository lineupRepository, TeamRepository teamRepository,
-			TeamService teamService, EventService eventService) {
+			TeamService teamService, EventService eventService, MatchService matchService) {
 		this.repository = repository;
 		this.lineupRepository = lineupRepository;
 		this.teamRepository = teamRepository;
 		this.teamService = teamService;
 		this.eventService = eventService;
+		this.matchService = matchService;
 	}
 
 	List<TieResponse> findAllByEvent(UUID eventId) {
@@ -86,9 +94,40 @@ public class TieService {
 		return findById(id);
 	}
 
+	/** Deletes a tie, its line-ups and its matches, unless one of them has started. */
 	@Transactional
 	void delete(UUID id) {
-		repository.delete(getTie(id));
+		Tie tie = getTie(id);
+		matchService.checkTieNotStarted(id);
+		repository.delete(tie);
+	}
+
+	/**
+	 * The matches of a tie with the names of their players. Not public: player records are
+	 * not; the umpire tablet reads it to show who plays.
+	 */
+	List<TieMatchResponse> findMatches(UUID id) {
+		Tie tie = getTie(id);
+		List<Discipline> disciplines = teamService.getRules(tie.getTournamentId()).getSlots();
+		Map<Integer, TeamRulesResponse.Slot> slots = new LinkedHashMap<>();
+		TeamRulesResponse.slots(disciplines).forEach((slot) -> slots.put(slot.slot(), slot));
+		Map<UUID, PlayerSummary> players = new LinkedHashMap<>();
+		players.putAll(teamService.members(teamService.getTeam(tie.getTeamAId())));
+		players.putAll(teamService.members(teamService.getTeam(tie.getTeamBId())));
+		return matchService.findAllByTie(id).stream().map((match) -> {
+			TeamRulesResponse.Slot slot = slots.get(match.tieSlot());
+			return new TieMatchResponse(match.tieSlot(), (slot != null) ? slot.discipline() : null,
+					(slot != null) ? slot.label() : null, match, names(match.playersA(), players),
+					names(match.playersB(), players));
+		}).toList();
+	}
+
+	private static List<LineupResponse.LineupPlayer> names(List<UUID> ids, Map<UUID, PlayerSummary> players) {
+		return ids.stream().map((id) -> {
+			PlayerSummary player = players.get(id);
+			return (player != null) ? new LineupResponse.LineupPlayer(id, player.firstName(), player.lastName(),
+					player.gender()) : new LineupResponse.LineupPlayer(id, null, null, null);
+		}).toList();
 	}
 
 	/**
@@ -154,6 +193,7 @@ public class TieService {
 		Map<UUID, PlayerSummary> members = teamService.members(team);
 		List<Discipline> slots = check(tie, members, lineup.playersBySlot());
 		lineup.validate(clock.instant());
+		placePlayers(tie, lineup);
 		return toResponse(lineup, slots, members);
 	}
 
@@ -164,6 +204,30 @@ public class TieService {
 		TieLineup lineup = submittedLineup(tieId, teamId);
 		lineup.reject(reason.strip(), clock.instant());
 		return toResponse(lineup, teamService.getRules(tie.getTournamentId()).getSlots(), teamService.members(team));
+	}
+
+	/**
+	 * Once both line-ups are validated, puts their players in the matches of the tie: one
+	 * match per slot, created the first time, then updated while not started.
+	 */
+	private void placePlayers(Tie tie, TieLineup validated) {
+		UUID other = tie.opponentOf(validated.getTeamId());
+		TieLineup otherLineup = lineupRepository.findByTieIdAndTeamId(tie.getId(), other)
+			.filter((lineup) -> lineup.getStatus() == LineupStatus.VALIDATED)
+			.orElse(null);
+		if (otherLineup == null) {
+			return;
+		}
+		TieLineup lineupA = tie.getTeamAId().equals(validated.getTeamId()) ? validated : otherLineup;
+		TieLineup lineupB = (lineupA == validated) ? otherLineup : validated;
+		Map<Integer, List<UUID>> playersA = lineupA.playersBySlot();
+		Map<Integer, List<UUID>> playersB = lineupB.playersBySlot();
+		List<TieMatchPlayers> slots = new ArrayList<>();
+		for (Integer slot : playersA.keySet()) {
+			slots.add(new TieMatchPlayers(slot, playersA.get(slot), playersB.getOrDefault(slot, List.of())));
+		}
+		matchService.placeTiePlayers(tie.getTournamentId(), tie.getEventId(), tie.getId(), tie.getTeamAId(),
+				tie.getTeamBId(), slots);
 	}
 
 	private List<Discipline> check(Tie tie, Map<UUID, PlayerSummary> members, Map<Integer, List<UUID>> playersBySlot) {
@@ -221,12 +285,21 @@ public class TieService {
 		for (Tie tie : ties) {
 			int minutes = deadlines.computeIfAbsent(tie.getTournamentId(),
 					(id) -> teamService.getRules(id).getLineupDeadlineMinutes());
+			List<MatchResponse> matches = matchService.findAllByTie(tie.getId());
 			responses.add(new TieResponse(tie.getId(), tie.getTournamentId(), tie.getEventId(),
 					ref(tie.getTeamAId()), ref(tie.getTeamBId()), tie.getStartsAt(), tie.lineupDeadline(minutes),
 					statuses.get(key(tie.getId(), tie.getTeamAId())), statuses.get(key(tie.getId(), tie.getTeamBId())),
-					tie.getCreatedAt()));
+					matches.size(), won(matches, MatchSide.A), won(matches, MatchSide.B), tie.getCreatedAt()));
 		}
 		return responses;
+	}
+
+	/** 1 match won = 1 point for the team. */
+	private static int won(List<MatchResponse> matches, MatchSide side) {
+		return (int) matches.stream()
+			.filter((match) -> (match.status() == MatchStatus.FINISHED || match.status() == MatchStatus.WALKOVER)
+					&& match.winner() == side)
+			.count();
 	}
 
 	private static List<UUID> key(UUID tieId, UUID teamId) {

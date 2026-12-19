@@ -56,6 +56,11 @@ class TieController {
 		return ResponseEntity.noContent().build();
 	}
 
+	@GetMapping("/ties/{id}/matches")
+	List<TieMatchResponse> findMatches(@PathVariable UUID id) {
+		return service.findMatches(id);
+	}
+
 	@GetMapping("/ties/{id}/lineups/{teamId}")
 	LineupResponse findLineup(@PathVariable UUID id, @PathVariable UUID teamId,
 			@AuthenticationPrincipal TokenClaims claims) {

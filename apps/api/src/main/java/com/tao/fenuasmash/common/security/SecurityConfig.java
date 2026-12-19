@@ -78,6 +78,9 @@ class SecurityConfig {
 				// Team managers act on their own teams only: the services check which ones
 				.requestMatchers(HttpMethod.GET, "/api/teams/mine")
 				.hasRole("TEAM_MANAGER")
+				// Player names: not public, but the umpire tablet shows who plays
+				.requestMatchers(HttpMethod.GET, "/api/ties/*/matches")
+				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB", "TEAM_MANAGER", TabletPrincipal.ROLE)
 				.requestMatchers(HttpMethod.GET, "/api/ties/*/lineups/*")
 				.hasAnyRole("ADMIN", "ORGANIZER", "TEAM_MANAGER")
 				.requestMatchers(HttpMethod.PUT, "/api/ties/*/lineups/*")
