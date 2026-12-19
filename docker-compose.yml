@@ -20,7 +20,6 @@ services:
       retries: 10
 
   api:
-    profiles: [stack]
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -41,7 +40,6 @@ services:
         condition: service_healthy
 
   web:
-    profiles: [stack]
     build:
       context: .
       dockerfile: apps/web/Dockerfile

@@ -122,7 +122,7 @@ jobs:
       - name: Validation des fichiers compose
         run: |
           cp .env.example .env
-          docker compose -f docker-compose.yml --profile stack config --quiet
+          docker compose -f docker-compose.yml config --quiet
           docker compose -f docker-compose.prod.yml config --quiet
 
   contracts:
@@ -300,7 +300,7 @@ jobs:
       - name: Démarrer la stack complète
         run: |
           cp .env.example .env
-          docker compose --profile stack up -d --build --wait --wait-timeout 300
+          docker compose up -d --build --wait --wait-timeout 300
       - name: Vérifier les points d'entrée
         run: |
           curl --fail --silent --show-error http://localhost:8090/healthz
@@ -308,10 +308,10 @@ jobs:
           curl --fail --silent --show-error -o /dev/null http://localhost:8090/
       - name: Journaux en cas d'échec
         if: failure()
-        run: docker compose --profile stack logs --no-color
+        run: docker compose logs --no-color
       - name: Arrêter la stack
         if: always()
-        run: docker compose --profile stack down -v
+        run: docker compose down -v
 
   ci:
     name: CI
