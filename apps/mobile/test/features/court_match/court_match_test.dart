@@ -75,4 +75,28 @@ void main() {
     expect(calledMatch(), isNot(calledMatch(stateVersion: 4)));
     expect(calledMatch(), isNot(calledMatch(eventName: null)));
   });
+
+  test('a match of a tie reads its tie and its players', () {
+    final match = CourtMatch.fromJson(matchJson(tieId: tieId));
+    expect(match.tieId, tieId);
+    expect(match.tie, isNull);
+
+    expect(TieMatchInfo.fromTieMatches(tieMatchesJson(), matchId), tieMatch);
+    expect(TieMatchInfo.fromTieMatches(tieMatchesJson(), 'unknown'), isNull);
+    expect(TieMatchInfo.fromTieMatches({'not': 'a list'}, matchId), isNull);
+  });
+
+  test('the discipline of the tie slot gives the category', () {
+    final match = calledMatch(discipline: 'MS', tieId: tieId, tie: tieMatch);
+
+    expect(match.category, MatchCategory.mixedDoubles);
+    expect(match.isDoubles, isTrue);
+  });
+
+  test('a tie read or not makes another state', () {
+    expect(
+      calledMatch(tieId: tieId, tie: tieMatch),
+      isNot(calledMatch(tieId: tieId)),
+    );
+  });
 }

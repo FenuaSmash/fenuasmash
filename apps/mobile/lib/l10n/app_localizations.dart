@@ -1462,6 +1462,18 @@ abstract class AppLocalizations {
   /// In fr, this message translates to:
   /// **'Ouvrir'**
   String get courtMatchReplace;
+
+  /// No description provided for @courtMatchTiePlayers.
+  ///
+  /// In fr, this message translates to:
+  /// **'{teamA} contre {teamB}'**
+  String courtMatchTiePlayers(String teamA, String teamB);
+
+  /// No description provided for @courtMatchTieOpenHint.
+  ///
+  /// In fr, this message translates to:
+  /// **'Touche pour vérifier les joueurs des compositions et commencer.'**
+  String get courtMatchTieOpenHint;
 }
 
 class _AppLocalizationsDelegate

@@ -106,6 +106,24 @@ void main() {
       expect(opened, calledMatch());
     });
 
+    testWidgets('a match of a tie shows its players', (tester) async {
+      await tester.pumpWidget(card());
+      api.next = CourtMatchFound(calledMatch(tieId: tieId, tie: tieMatch));
+      await tester.pump(controller.interval);
+
+      expect(find.text('Double mixte Senior · XD · Tour 2'), findsOneWidget);
+      expect(
+        find.text('Teva Tapu / Hinano Tapu contre Manu Roa / Vaea Roa'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Touche pour vérifier les joueurs des compositions et commencer.',
+        ),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('shows the status and the score known by the server', (
       tester,
     ) async {
@@ -188,6 +206,26 @@ void main() {
       // Mixed doubles: two players per side, typed by the umpire
       expect(field('Joueur 2 *'), findsNWidgets(2));
       expect(text(tester, field('Joueur 1 *').first), isEmpty);
+    });
+
+    testWidgets('a match of a tie is filled in with its players', (
+      tester,
+    ) async {
+      await openSetup(
+        tester,
+        calledMatch(discipline: 'MS', tieId: tieId, tie: tieMatch),
+      );
+
+      // The discipline of the slot wins over the one of the event
+      expect(field('Joueur 2 *'), findsNWidgets(2));
+      expect(text(tester, field('Joueur 1 *').at(0)), 'Teva Tapu');
+      expect(text(tester, field('Joueur 2 *').at(0)), 'Hinano Tapu');
+      expect(text(tester, field('Joueur 1 *').at(1)), 'Manu Roa');
+      expect(text(tester, field('Joueur 2 *').at(1)), 'Vaea Roa');
+      final texts = tester
+          .widgetList<TextField>(find.byType(TextField))
+          .map((field) => field.controller?.text);
+      expect(texts, contains('XD'));
     });
 
     testWidgets('a match started from the court keeps its server id', (
