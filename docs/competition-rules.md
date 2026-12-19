@@ -208,7 +208,18 @@ A player can only register in an event that exists:
 2. For doubles, they choose their partner from the list of eligible players; singles have no partner.
 3. They confirm, and the application checks the rules below.
 
-In the MVP, the organizer enters or imports registrations. Players registering themselves from their account is phase 3 ("Online registrations").
+In the MVP, the organizer enters or imports registrations.
+
+### Online Registrations
+
+The online form replaces the Google Form (`POST /events/{eventId}/registration-requests`): anyone sends it, without an account, for a player (and a partner in doubles) or, in a team tournament, for a team. Nothing is registered until the organizer accepts it.
+
+1. On sending, what can be checked without a profile is checked at once: gender of the discipline, birth years of the event, draw not published, and no other pending request for the same player (name and birth date) or team. At most 20 forms per hour come from one connection.
+2. The organizer sees the pending requests of the tournament. For each player, the application shows the existing profile with the same name (case and accent insensitive) and birth date, if there is exactly one.
+3. The organizer **accepts** the request: each player gets the profile the organizer picks, else that existing profile, else a new one; then the registration is created with every rule above (maximum entries, already registered, forbidden combinations…). A team request creates the team. If a rule fails, nothing is kept and the request stays pending.
+4. Or the organizer **rejects** it with a reason, kept with the request (no email is sent yet: the organizer answers at the address of the form).
+
+Player accounts (registering from one's own account) remain for later.
 
 | Checked rule | Example |
 |---|---|
