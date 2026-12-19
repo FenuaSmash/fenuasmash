@@ -68,6 +68,7 @@ The current application manually creates `MatchConfig`. In the future, this conf
 - [Architecture](docs/architecture.md)
 - [Match engine](docs/match-engine.md)
 - [Match flow](docs/match-flow.md)
+- [Mockups](docs/mockups.md)
 - [Data models](docs/data-models.md)
 - [Persistence and recovery](docs/persistence.md)
 - [Localization and settings](docs/localization.md)
