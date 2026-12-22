@@ -96,11 +96,22 @@ class AccessRulesTests {
 	}
 
 	@Test
-	void otherRolesCannotManageTournamentsEventsAndCourts() throws Exception {
-		for (RequestPostProcessor role : List.of(admin(jwtService), club(jwtService))) {
-			for (MockHttpServletRequestBuilder request : organizerWrites()) {
-				expectForbidden(request.with(role));
-			}
+	void clubsCannotManageTournamentsEventsAndCourts() throws Exception {
+		for (MockHttpServletRequestBuilder request : organizerWrites()) {
+			expectForbidden(request.with(club(jwtService)));
+		}
+	}
+
+	@Test
+	void adminHasTheRightsOfAnOrganizer() throws Exception {
+		for (MockHttpServletRequestBuilder request : organizerWrites()) {
+			expectAllowed(request.with(admin(jwtService)));
+		}
+		for (MockHttpServletRequestBuilder write : registrationWrites()) {
+			expectAllowed(write.with(admin(jwtService)));
+		}
+		for (String url : playerDataUrls()) {
+			expectAllowed(get(url).with(admin(jwtService)));
 		}
 	}
 
@@ -157,27 +168,24 @@ class AccessRulesTests {
 	}
 
 	@Test
-	void playerRecordsAreReadOnlyByOrganizersAndClubs() throws Exception {
+	void playerRecordsAreReadOnlyByOrganizersAdminAndClubs() throws Exception {
 		for (String url : playerDataUrls()) {
 			expectUnauthorized(get(url));
-			expectForbidden(get(url).with(admin(jwtService)));
-			mvc.perform(get(url).with(organizer(jwtService))).andExpect(status().isNotFound());
-			mvc.perform(get(url).with(club(jwtService))).andExpect(status().isNotFound());
+			expectAllowed(get(url).with(organizer(jwtService)));
+			expectAllowed(get(url).with(club(jwtService)));
 		}
 	}
 
 	@Test
-	void onlyOrganizersManageClubsPlayersAndRegistrations() throws Exception {
+	void onlyOrganizersAndAdminManageClubsPlayersAndRegistrations() throws Exception {
 		for (MockHttpServletRequestBuilder write : registrationWrites()) {
 			expectUnauthorized(write);
 		}
-		for (RequestPostProcessor role : List.of(admin(jwtService), club(jwtService))) {
-			for (MockHttpServletRequestBuilder write : registrationWrites()) {
-				expectForbidden(write.with(role));
-			}
+		for (MockHttpServletRequestBuilder write : registrationWrites()) {
+			expectForbidden(write.with(club(jwtService)));
 		}
 		for (MockHttpServletRequestBuilder write : registrationWrites()) {
-			mvc.perform(write.with(organizer(jwtService))).andExpect(status().isNotFound());
+			expectAllowed(write.with(organizer(jwtService)));
 		}
 	}
 
@@ -191,7 +199,14 @@ class AccessRulesTests {
 
 	@Test
 	void clubsArePublicToRead() throws Exception {
-		mvc.perform(get("/api/clubs")).andExpect(status().isNotFound());
+		mvc.perform(get("/api/clubs")).andExpect(status().isOk());
+	}
+
+	/** Let in by the access rules: the controller answers, or the route does not exist yet. */
+	private void expectAllowed(MockHttpServletRequestBuilder request) throws Exception {
+		mvc.perform(request).andExpect((result) -> assertThat(result.getResponse().getStatus())
+			.as(result.getRequest().getMethod() + " " + result.getRequest().getRequestURI())
+			.isNotIn(401, 403));
 	}
 
 	private void expectUnauthorized(MockHttpServletRequestBuilder request) throws Exception {

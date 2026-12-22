@@ -30,11 +30,27 @@ public class UpdateEventRequest {
 
 	private boolean plannedDateSent;
 
+	private Instant plannedEndDate;
+
+	private boolean plannedEndDateSent;
+
 	@Min(2)
 	@Max(256)
 	private Integer maxEntries;
 
 	private boolean maxEntriesSent;
+
+	@Min(1900)
+	@Max(2100)
+	private Integer minBirthYear;
+
+	private boolean minBirthYearSent;
+
+	@Min(1900)
+	@Max(2100)
+	private Integer maxBirthYear;
+
+	private boolean maxBirthYearSent;
 
 	@Min(1)
 	private Integer poolCount;
@@ -68,9 +84,24 @@ public class UpdateEventRequest {
 		this.plannedDateSent = true;
 	}
 
+	public void setPlannedEndDate(Instant plannedEndDate) {
+		this.plannedEndDate = plannedEndDate;
+		this.plannedEndDateSent = true;
+	}
+
 	public void setMaxEntries(Integer maxEntries) {
 		this.maxEntries = maxEntries;
 		this.maxEntriesSent = true;
+	}
+
+	public void setMinBirthYear(Integer minBirthYear) {
+		this.minBirthYear = minBirthYear;
+		this.minBirthYearSent = true;
+	}
+
+	public void setMaxBirthYear(Integer maxBirthYear) {
+		this.maxBirthYear = maxBirthYear;
+		this.maxBirthYearSent = true;
 	}
 
 	public void setPoolCount(Integer poolCount) {
@@ -109,12 +140,36 @@ public class UpdateEventRequest {
 		return plannedDateSent;
 	}
 
+	Instant plannedEndDate() {
+		return plannedEndDate;
+	}
+
+	boolean plannedEndDateSent() {
+		return plannedEndDateSent;
+	}
+
 	Integer maxEntries() {
 		return maxEntries;
 	}
 
 	boolean maxEntriesSent() {
 		return maxEntriesSent;
+	}
+
+	Integer minBirthYear() {
+		return minBirthYear;
+	}
+
+	boolean minBirthYearSent() {
+		return minBirthYearSent;
+	}
+
+	Integer maxBirthYear() {
+		return maxBirthYear;
+	}
+
+	boolean maxBirthYearSent() {
+		return maxBirthYearSent;
 	}
 
 	Integer poolCount() {

@@ -1,6 +1,5 @@
 package com.tao.fenuasmash.tablet;
 
-import static com.tao.fenuasmash.TestTokens.admin;
 import static com.tao.fenuasmash.TestTokens.club;
 import static com.tao.fenuasmash.TestTokens.organizer;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -338,12 +337,12 @@ class TabletControllerTests {
 	}
 
 	@Test
-	void onlyOrganizersRevokeTablets() throws Exception {
+	void onlyOrganizersAndAdminRevokeTablets() throws Exception {
 		pairNewTablet(courtId);
 		UUID tabletId = jdbc.queryForObject("SELECT id FROM tablet", UUID.class);
 
 		mvc.perform(post("/api/tablets/{id}/revoke", tabletId)).andExpect(status().isUnauthorized());
-		mvc.perform(post("/api/tablets/{id}/revoke", tabletId).with(admin(jwtService)))
+		mvc.perform(post("/api/tablets/{id}/revoke", tabletId).with(club(jwtService)))
 			.andExpect(status().isForbidden());
 		assertThat(countRevoked()).isZero();
 	}

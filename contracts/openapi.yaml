@@ -42,7 +42,7 @@ info:
     | `ORGANIZER` | Manage tournaments, events, courts, matches, clubs, players and registrations |
     | `CLUB` | Read players and registrations (planned: only the players of its club) |
     | `PLAYER` | Planned with online registration (phase 3) |
-    | `TABLET` | A paired umpire tablet: reads its court and moves the match on it (planned: sends its scores) |
+    | `TABLET` | A paired umpire tablet: reads its court, moves the match on it and sends its score |
 
 servers:
   - url: /api
@@ -58,12 +58,14 @@ tags:
   - name: Events
   - name: Courts
   - name: Matches
+  - name: Scores
   - name: Tablets
   - name: Clubs
   - name: Players
   - name: Registrations
   - name: Import
   - name: Draws
+  - name: Schedule
   - name: Scores
 
 paths:
@@ -212,7 +214,7 @@ paths:
     post:
       tags: [Tournaments]
       operationId: createTournament
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a tournament with its rules and its courts
       description: Courts numbered 1 to `courtCount` are created in the same transaction.
       requestBody:
@@ -251,7 +253,7 @@ paths:
     patch:
       tags: [Tournaments]
       operationId: updateTournament
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update a tournament and its rules
       description: |
         Only the fields present are changed. Removing a discipline that a forbidden
@@ -275,7 +277,7 @@ paths:
     delete:
       tags: [Tournaments]
       operationId: deleteTournament
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Delete a tournament that has not started
       responses:
         '204': { description: Deleted }
@@ -308,7 +310,7 @@ paths:
     post:
       tags: [Events]
       operationId: createEvent
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create an event
       description: |
         Events are created before registrations open. Pool settings can stay empty until
@@ -353,7 +355,7 @@ paths:
     patch:
       tags: [Events]
       operationId: updateEvent
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update an event
       requestBody:
         required: true
@@ -374,7 +376,7 @@ paths:
     delete:
       tags: [Events]
       operationId: deleteEvent
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Delete an event
       responses:
         '204': { description: Deleted }
@@ -403,7 +405,7 @@ paths:
     post:
       tags: [Courts]
       operationId: addCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Add a court with the next number
       responses:
         '201':
@@ -436,7 +438,7 @@ paths:
     patch:
       tags: [Courts]
       operationId: updateCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Enable or disable a court
       requestBody:
         required: true
@@ -456,7 +458,7 @@ paths:
     delete:
       tags: [Courts]
       operationId: deleteCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Remove the last court of a tournament
       responses:
         '204': { description: Deleted }
@@ -489,7 +491,7 @@ paths:
     post:
       tags: [Matches]
       operationId: createMatch
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a match in an event
       description: |
         Matches will mostly be created by the draws (#92, #93). This operation creates one by
@@ -550,8 +552,9 @@ paths:
       security: []
       summary: List the matches waiting for a court
       description: |
-        The `READY` matches, in the order they should be called: by round (matches without a
-        round last), then creation order. A match is `available` when none of its sides is
+        The `READY` matches, in the order they should be called: by planned start time
+        (`plannedStartAt`, schedule) then match number; without a schedule, by round (matches
+        without a round last), then creation order. A match is `available` when none of its sides is
         on a court: it can be assigned now.
       responses:
         '200':
@@ -606,7 +609,7 @@ paths:
     post:
       tags: [Matches]
       operationId: assignMatchToCourt
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Call a match to a court
       description: |
         Puts a `READY` match on a court: the match becomes `CALLED`. A `CALLED` match can be
@@ -655,7 +658,7 @@ paths:
     post:
       tags: [Matches]
       operationId: changeMatchStatus
-      x-roles: [ORGANIZER, TABLET]
+      x-roles: [ADMIN, ORGANIZER, TABLET]
       summary: Move a match to another status
       description: |
         Only these transitions are allowed:
@@ -683,9 +686,19 @@ paths:
         outcome is `WALKOVER`. Other statuses take neither (`INVALID_MATCH_RESULT`). Leaving
         `FINISHED` clears the result.
 
+        **Knockout bracket:** the winner of a `FINISHED` or `WALKOVER` match with a
+        `bracketPosition` takes its side in the next round (side A from an odd position, side B
+        from an even one); the final has no next match. Reopening a finished match takes the
+        winner out of the next match again, which goes back to `SCHEDULED` if it was `READY`;
+        it is refused with `NEXT_MATCH_STARTED` once the next match is called or played.
+
         **Concurrent changes:** send the `stateVersion` read with the match. If the match
         changed since, nothing is applied and the answer is `STATE_VERSION_CONFLICT`: read
         the match again, then decide. Every change increments `stateVersion`.
+
+        **Score:** the point that wins the match makes it `FINISHED` by itself, and its
+        undo puts it back `IN_PROGRESS` (`sendScoreEvents`). This operation is for the other
+        cases, e.g. a retirement.
 
         **Umpire tablet:** a tablet only moves a match on its own court
         (`MATCH_NOT_ON_TABLET_COURT`), and only to `WARMUP`, `IN_PROGRESS`, `FINISHED`, or
@@ -709,11 +722,145 @@ paths:
         '409':
           $ref: '#/components/responses/Conflict'
           # INVALID_STATUS_TRANSITION, MATCH_SIDES_INCOMPLETE, STATE_VERSION_CONFLICT,
-          # COURT_REQUIRED, COURT_OCCUPIED, SIDE_ON_ANOTHER_COURT
+          # COURT_REQUIRED, COURT_OCCUPIED, SIDE_ON_ANOTHER_COURT, NEXT_MATCH_STARTED
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403':
           $ref: '#/components/responses/Forbidden'
           # FORBIDDEN, MATCH_NOT_ON_TABLET_COURT, STATUS_NOT_ALLOWED_FOR_TABLET
+
+  # ---------------------------------------------------------------- Scores
+  /matches/{matchId}/events:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    post:
+      tags: [Scores]
+      operationId: sendScoreEvents
+      x-roles: [TABLET]
+      summary: Send the score events of a match, from the umpire tablet
+      description: |
+        The umpire tablet records each point and undo as an event, keeps the events that are
+        not confirmed yet in a local queue, and sends them with this operation. The queue
+        survives network cuts and app restarts, so the same events can be sent again, late
+        or several times: no point may be lost or counted twice.
+
+        Rules:
+        - **Event id:** generated by the tablet (UUID), unique. An event already received
+          with the same content is reported in `duplicateIds` and not applied again.
+          The same id with different content is rejected with `EVENT_ID_CONFLICT`.
+        - **Sequence:** numbered from 1 for each match, by the tablet, without gaps. The
+          server applies the events in sequence order, whatever their order in the batch.
+          If events are missing before the batch, nothing is applied and `SEQUENCE_GAP`
+          gives `expectedSequence`: the tablet sends again from there. A new event on a
+          sequence already used by another event gets `SEQUENCE_ALREADY_USED`.
+        - **Batch:** 1 to 100 events. Events are applied in one transaction: either the
+          whole batch is accepted, or none of it.
+        - **Confirmation:** the tablet removes an event from its queue only once its id
+          is in `acceptedIds` or `duplicateIds`.
+
+        **Score:** the server counts the points with the scoring rules of the tournament
+        (`pointsToWin`, `twoPointLead`, `pointCap`, `gamesToWin`). A game is won at
+        `pointsToWin` with a two-point lead, or at `pointCap`; without `twoPointLead`, at
+        `pointsToWin`. The point that wins the match makes it `FINISHED` (outcome `NORMAL`).
+        An `UNDO` of that point puts the match back `IN_PROGRESS`, on its court, which must
+        then be free (`COURT_OCCUPIED`, `SIDE_ON_ANOTHER_COURT`).
+
+        **Who:** only the tablet paired with the court of the match
+        (`MATCH_NOT_ON_TABLET_COURT`). New events need the match `IN_PROGRESS`, or, for an
+        `UNDO`, finished by its points (`MATCH_NOT_IN_PROGRESS`). Duplicates are always
+        confirmed, even once the match is over.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScoreEventBatch' }
+      responses:
+        '200':
+          description: Events applied or already received, with the resulting score
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ScoreEventAck' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED, INVALID_SCORE_EVENT (a point without side, an undo with a side
+          # or without any point to cancel)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # FORBIDDEN, MATCH_NOT_ON_TABLET_COURT
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: |
+            The batch cannot be applied: `SEQUENCE_GAP` (send again from
+            `expectedSequence`), `SEQUENCE_ALREADY_USED`, `EVENT_ID_CONFLICT`,
+            `MATCH_NOT_IN_PROGRESS` (match not started yet, or a point once the match is
+            won), `COURT_OCCUPIED` or `SIDE_ON_ANOTHER_COURT` (undo of the winning point).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ScoreEventProblem' }
+
+  /matches/{matchId}/score-corrections:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    get:
+      tags: [Scores]
+      operationId: listScoreCorrections
+      x-roles: [ADMIN, ORGANIZER]
+      summary: History of the score corrections of a match
+      responses:
+        '200':
+          description: The corrections, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/ScoreCorrection' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Scores]
+      operationId: correctScore
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Correct the score of a finished match
+      description: |
+        Replaces the games and the result of a `FINISHED` match (`MATCH_NOT_FINISHED`
+        otherwise), and keeps who did it, when, and the values before and after.
+
+        - `NORMAL`: every game is complete and the last one wins the match, with the scoring
+          rules of the tournament. The winner follows from the games; `winner`, if sent, must agree.
+        - `RETIRED`: `winner` is required; the last game may be incomplete, and nobody has won
+          on points.
+
+        A score that breaks these rules is `INVALID_SCORE`; one that changes nothing is
+        `SCORE_UNCHANGED`.
+
+        When the winner changes, the next knockout match gets the new one, and the pool ranking
+        and its qualifiers follow. It is refused with `NEXT_MATCH_STARTED` once a match that
+        would lose its player is called or played.
+
+        A corrected match no longer follows its tablet: new points are refused
+        (`MATCH_NOT_IN_PROGRESS`), and so is reopening it (`SCORE_CORRECTED`); correct it again
+        instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CorrectScoreRequest' }
+      responses:
+        '200':
+          description: The corrected match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Match' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED, INVALID_SCORE, SCORE_UNCHANGED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # STATE_VERSION_CONFLICT, MATCH_NOT_FINISHED, NEXT_MATCH_STARTED
 
   # ---------------------------------------------------------------- Tablets
   /courts/{courtId}/pairing-code:
@@ -722,7 +869,7 @@ paths:
     post:
       tags: [Tablets]
       operationId: createPairingCode
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a one-time code to pair an umpire tablet with a court
       description: |
         The organizer shows the code to the umpire, who types it on the tablet. The code is
@@ -817,7 +964,7 @@ paths:
     get:
       tags: [Tablets]
       operationId: listTablets
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: List the tablets paired with the courts of a tournament
       description: By court number, then the most recent pairing first. Revoked tablets are included.
       responses:
@@ -838,7 +985,7 @@ paths:
     post:
       tags: [Tablets]
       operationId: revokeTablet
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       summary: Revoke a tablet
       description: |
         The tablet token stops working at once. Revoking a tablet already revoked changes
@@ -853,13 +1000,12 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  # ---------------------------------------------------------------- Clubs (planned)
+  # ---------------------------------------------------------------- Clubs
   /clubs:
     get:
       tags: [Clubs]
       operationId: listClubs
       security: []
-      x-status: planned
       summary: List clubs, by name
       parameters:
         - name: q
@@ -877,8 +1023,7 @@ paths:
     post:
       tags: [Clubs]
       operationId: createClub
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a club
       requestBody:
         required: true
@@ -905,7 +1050,6 @@ paths:
       tags: [Clubs]
       operationId: getClub
       security: []
-      x-status: planned
       summary: Get a club
       responses:
         '200':
@@ -917,8 +1061,7 @@ paths:
     patch:
       tags: [Clubs]
       operationId: updateClub
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update a club
       requestBody:
         required: true
@@ -985,13 +1128,12 @@ paths:
         '204': { description: Removed (also when the club had no logo) }
         '404': { $ref: '#/components/responses/NotFound' }
 
-  # ---------------------------------------------------------------- Players (planned)
+  # ---------------------------------------------------------------- Players
   /players:
     get:
       tags: [Players]
       operationId: listPlayers
-      x-roles: [ORGANIZER, CLUB]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Search players, paginated, by last name then first name
       parameters:
         - name: q
@@ -1017,8 +1159,7 @@ paths:
     post:
       tags: [Players]
       operationId: createPlayer
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Create a player
       requestBody:
         required: true
@@ -1046,8 +1187,7 @@ paths:
     get:
       tags: [Players]
       operationId: getPlayer
-      x-roles: [ORGANIZER, CLUB]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Get a player
       responses:
         '200':
@@ -1061,8 +1201,7 @@ paths:
     patch:
       tags: [Players]
       operationId: updatePlayer
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Update a player profile
       requestBody:
         required: true
@@ -1081,15 +1220,14 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  # ---------------------------------------------------------------- Registrations (planned)
+  # ---------------------------------------------------------------- Registrations
   /tournaments/{tournamentId}/registrations:
     parameters:
       - $ref: '#/components/parameters/TournamentId'
     get:
       tags: [Registrations]
       operationId: listTournamentRegistrations
-      x-roles: [ORGANIZER, CLUB]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: List the registrations of a tournament
       parameters:
         - name: eventId
@@ -1119,8 +1257,7 @@ paths:
     get:
       tags: [Registrations]
       operationId: listEventRegistrations
-      x-roles: [ORGANIZER, CLUB]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: List the registrations of an event
       responses:
         '200':
@@ -1136,8 +1273,7 @@ paths:
     post:
       tags: [Registrations]
       operationId: createRegistration
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Register a player (and a partner for doubles) in an event
       description: |
         Entered by the organizer in the MVP, so a pair is confirmed at once.
@@ -1164,7 +1300,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           $ref: '#/components/responses/Conflict'
-          # ALREADY_REGISTERED, PARTNER_ALREADY_REGISTERED, EVENT_FULL
+          # ALREADY_REGISTERED, PARTNER_ALREADY_REGISTERED, EVENT_FULL, DRAW_PUBLISHED
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1174,13 +1310,14 @@ paths:
     post:
       tags: [Registrations]
       operationId: transferRegistrations
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Move registrations into this event
       description: |
         Moves registrations from another event of the same tournament and the same discipline
         (e.g. Minime U15 to Cadet U17, or Senior to Series 2). Each registration is checked
         against this event (gender, birth years, already registered, maximum entries) and moved
-        or rejected on its own. `registeredAt` and the status are kept.
+        or rejected on its own. `registeredAt` and the status are kept. Refused as a whole with
+        `DRAW_PUBLISHED` when the draw of this event is published.
       requestBody:
         required: true
         content:
@@ -1193,6 +1330,9 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TransferResult' }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # DRAW_PUBLISHED
 
   /events/{eventId}/eligible-players:
     parameters:
@@ -1200,8 +1340,7 @@ paths:
     get:
       tags: [Registrations]
       operationId: listEligiblePlayers
-      x-roles: [ORGANIZER, CLUB]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Players who can register in this event (or partner someone in it)
       description: |
         Used for the player and partner pickers: right gender for the discipline (for a
@@ -1233,8 +1372,7 @@ paths:
     patch:
       tags: [Registrations]
       operationId: updateRegistration
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Set or change the partner, or confirm a pending pair
       description: |
         - `partnerId` set → the pair is `CONFIRMED` (organizer action).
@@ -1259,12 +1397,14 @@ paths:
     delete:
       tags: [Registrations]
       operationId: deleteRegistration
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Withdraw a registration
       responses:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # DRAW_PUBLISHED
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1275,7 +1415,7 @@ paths:
     post:
       tags: [Import]
       operationId: importRegistrations
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       x-status: planned
       summary: Import registrations from a registration form export
       description: |
@@ -1319,15 +1459,16 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  # ---------------------------------------------------------------- Draws (planned)
+  # ---------------------------------------------------------------- Draws
   /events/{eventId}/draw:
     parameters:
       - $ref: '#/components/parameters/EventId'
     get:
       tags: [Draws]
       operationId: getDraw
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER, CLUB]
       summary: Draw of an event (pools and/or knockout bracket)
+      description: Organizers and clubs only, like the registrations it shows (birth dates).
       responses:
         '200':
           description: The draw, draft or published
@@ -1338,21 +1479,28 @@ paths:
           $ref: '#/components/responses/NotFound'
           # EVENT_NOT_FOUND, DRAW_NOT_FOUND (no draw yet)
         '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
     post:
       tags: [Draws]
       operationId: createDraw
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Run (or run again) the draw of an event
       description: |
         Draws the `CONFIRMED` registrations of the event; the others are listed in
-        `excludedRegistrationIds`. Replaces the current draft. The settings are saved on the
-        event (`poolCount`, `qualifiersPerPool`). Missing settings use the event's values, then
-        the defaults:
+        `excludedRegistrationIds`. At least 3 confirmed registrations are needed
+        (`NOT_ENOUGH_ENTRIES`). Replaces the current draft. Missing settings use the event's
+        values (`poolCount`, `qualifiersPerPool`), then the defaults:
         - `poolCount`: entries / 4, rounded, between 1 and 16. Pool sizes are derived: entries
           are split as evenly as possible (13 entries in 3 pools → 5, 4, 4), 3 to 8 per pool.
         - `qualifiersPerPool`: 2, less than the smallest pool.
         - `seedCount`: 2 up to a draw of 8, 4 up to 16, 8 up to 32, 16 beyond.
+        - `randomSeed`: a new random value.
+
+        The draw is reproducible: the same confirmed registrations, settings and `randomSeed`
+        always give the same draw. Send the `randomSeed` of a previous draw to replay it.
+
+        While the draw is a draft, any change to the registrations of the event (added, changed,
+        withdrawn or moved) deletes it: run it again.
 
         See "Pools and Draw" in `docs/competition-rules.md` for the placement rules.
       requestBody:
@@ -1378,8 +1526,7 @@ paths:
     delete:
       tags: [Draws]
       operationId: deleteDraw
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Delete a draft draw
       responses:
         '204': { description: Deleted }
@@ -1396,8 +1543,7 @@ paths:
     post:
       tags: [Draws]
       operationId: swapDrawSlots
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Swap two slots of a draft draw
       description: |
         Swaps two entries between pools or within a pool, or two lines of the bracket (an
@@ -1423,19 +1569,73 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /events/{eventId}/draw/standings:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Draws]
+      operationId: getPoolStandings
+      security: []
+      summary: Ranking of each pool of the draw, from the results so far
+      description: |
+        Badminton rules (BWF General Competition Regulations), on all the matches of the pool:
+        1. most matches won;
+        2. two entries tied: the winner of their match;
+        3. three or more tied: best difference of games won and lost, then of points; whenever
+           two of them remain tied, the winner of their match;
+        4. still tied: by lot. The order of the draw is kept and the rows get `decidedByLot`,
+           so that the organizer can draw lots and swap if needed.
+
+        A walkover counts as won in straight games to zero (`gamesToWin` games of
+        `pointsToWin` points); a result entered without points counts as won in straight
+        games, without points.
+
+        Once every match of a pool is over (`complete`), its qualifiers are placed in the
+        knockout bracket, on the lines `{pool, rank}`. Reopening a match of the pool takes
+        them out again; it is refused with `NEXT_MATCH_STARTED` once one of their knockout
+        matches is called or played.
+      responses:
+        '200':
+          description: One ranking per pool, in pool order
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PoolStanding' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # EVENT_NOT_FOUND, DRAW_NOT_FOUND
+
   /events/{eventId}/draw/publish:
     parameters:
       - $ref: '#/components/parameters/EventId'
     post:
       tags: [Draws]
       operationId: publishDraw
-      x-roles: [ORGANIZER]
-      x-status: planned
+      x-roles: [ADMIN, ORGANIZER]
       summary: Publish the draw
       description: |
         Locks the draw and the registrations of the event: adding, changing, withdrawing or
-        moving a registration is then refused with `DRAW_PUBLISHED`. Matches are generated
-        from the published draw.
+        moving a registration is then refused with `DRAW_PUBLISHED`.
+
+        The matches of the event are created, `SCHEDULED` (see `listEventMatches`):
+        - each pool: everyone meets everyone once, spread over rounds so that nobody plays
+          twice in a round (`pool`, `round`);
+        - the knockout bracket: one match per pair of first-round lines that are not a bye,
+          then every later round with the sides known so far. An entry facing a bye is placed
+          straight into the second round. The winners move on by themselves (see
+          `changeMatchStatus`). The lines of pool qualifiers stay empty until their pool is
+          over (see `getPoolStandings`).
+
+        Each match gets a `phase` (`POOL` or `KNOCKOUT`) and a `number`: the next numbers in
+        the tournament, pools round by round, then the knockout rounds. A side not known yet is
+        `null`, with a `sourceA` / `sourceB`: the pool rank of its bracket line, or the winner of
+        the match of the previous round.
+
+        Planned (see "Match generation" in `docs/competition-rules.md`): pools of 3, 4 and 5 in
+        the fixed order of the rules, where the later rounds of pools of 3 and 4 depend on results;
+        third place match when `Event.thirdPlaceMatch` (`phase: THIRD_PLACE`, losers of the
+        semi-finals).
       responses:
         '200':
           description: Published draw
@@ -1454,7 +1654,7 @@ paths:
     post:
       tags: [Draws]
       operationId: splitIntoSeries
-      x-roles: [ORGANIZER]
+      x-roles: [ADMIN, ORGANIZER]
       x-status: planned
       summary: Split an event into level series
       description: |
@@ -1466,7 +1666,7 @@ paths:
           birth year bounds of the source event, and `parentEventId` = the source event;
         - moves the listed registrations into it (status and `registeredAt` kept).
 
-        Rules: 2 to 8 series; labels filled and different; at least 2 entries per series; each
+        Rules: 2 to 8 series; labels filled and different; at least 3 entries per series; each
         registration is a `CONFIRMED` registration of the source event and appears once. The
         web app sends the entries in ranking order, but the backend does not re-sort them: the
         organizer decides. A series cannot be split again. The draft draw of the source event,
@@ -1492,59 +1692,116 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
-  # ---------------------------------------------------------------- Scores
-  /matches/{matchId}/events:
+  # ---------------------------------------------------------------- Schedule
+  /tournaments/{tournamentId}/schedule:
     parameters:
-      - $ref: '#/components/parameters/MatchId'
-    post:
-      tags: [Scores]
-      operationId: sendScoreEvents
-      x-status: planned
-      summary: Send the score events of a match, from the umpire tablet
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Schedule]
+      operationId: getSchedule
+      summary: State and warnings of the schedule
       description: |
-        The umpire tablet records each point, undo and game end as an event, keeps the
-        events that are not confirmed yet in a local queue, and sends them with this
-        operation. The queue survives network cuts and app restarts, so the same events
-        can be sent again, late or several times: no point may be lost or counted twice.
+        The planned times and courts are on the matches (`plannedStartAt`, `plannedCourtId`,
+        `GET /tournaments/{id}/matches`). Warnings are computed on each read.
+      responses:
+        '200':
+          description: Schedule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+    post:
+      tags: [Schedule]
+      operationId: generateSchedule
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Compute (or compute again) the schedule
+      description: |
+        Plans every `SCHEDULED` or `READY` match on the active courts, in slots of
+        `averageMatchMinutes`, and sets the schedule back to `DRAFT`. Matches already on a court
+        or over keep their times. See "Schedule" in `docs/competition-rules.md`.
 
-        Rules:
-        - **Event id:** generated by the tablet (UUID), unique. An event already received
-          with the same content is reported in `duplicateIds` and not applied again.
-          The same id with different content is rejected with `EVENT_ID_CONFLICT`.
-        - **Sequence:** numbered from 1 for each match, by the tablet, without gaps. The
-          server applies the events in sequence order, whatever their order in the batch.
-          If events are missing before the batch, nothing is applied and `SEQUENCE_GAP`
-          gives `expectedSequence`: the tablet sends again from there.
-        - **Batch:** 1 to 100 events. Events are applied in one transaction: either the
-          whole batch is accepted, or none of it.
-        - **Confirmation:** the tablet removes an event from its queue only once its id
-          is in `acceptedIds` or `duplicateIds`.
+        `events` (optional) sets the event order, shifts and start times, and is kept for the
+        next computations: the first event gets the courts first; `startAt` replaces the event
+        start; `offsetSlots` moves it by that many slots (negative = earlier); `stageStarts`
+        holds later stages (e.g. semi-finals and final not before the next morning). Without
+        `events`, the saved settings are used.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ScheduleGenerateRequest' }
+      responses:
+        '200':
+          description: Draft schedule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (unknown event, offset not between -100 and 100, bad date or stage)
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NO_MATCHES_TO_SCHEDULE, NO_ACTIVE_COURT
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
-        Only the tablet paired with the court of the match can send its events (#144):
-        the authentication scheme is defined with the pairing.
+  /tournaments/{tournamentId}/schedule/move:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    post:
+      tags: [Schedule]
+      operationId: moveScheduledMatch
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Move a match in the schedule
+      description: |
+        Puts the match at `plannedStartAt` on `courtId`. If another match not started yet is
+        there, the two matches swap places. Allowed on a draft or published schedule; warnings
+        are returned, not blocking.
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/ScoreEventBatch' }
+            schema: { $ref: '#/components/schemas/ScheduleMoveRequest' }
       responses:
         '200':
-          description: Events applied or already received, with the resulting score
+          description: Updated schedule
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/ScoreEventAck' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-          # VALIDATION_FAILED, INVALID_SCORE_EVENT (e.g. a point after the end of the match)
+              schema: { $ref: '#/components/schemas/Schedule' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # MATCH_NOT_FOUND, COURT_NOT_FOUND
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # SCHEDULE_NOT_GENERATED, MATCH_ALREADY_STARTED, COURT_INACTIVE, SLOT_TAKEN
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /tournaments/{tournamentId}/schedule/publish:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    post:
+      tags: [Schedule]
+      operationId: publishSchedule
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Publish the schedule
+      description: |
+        Makes the planned times and call times public (depending on
+        `Tournament.publicVisibility`). Computing the schedule again sets it back to `DRAFT`.
+      responses:
+        '200':
+          description: Published schedule
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Schedule' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
-          description: |
-            The batch cannot be applied: `SEQUENCE_GAP` (send again from
-            `expectedSequence`), `EVENT_ID_CONFLICT`, or `MATCH_NOT_IN_PROGRESS` (match not
-            started yet, or a `POINT` sent once the match is finished).
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/ScoreEventProblem' }
+          $ref: '#/components/responses/Conflict'
+          # SCHEDULE_NOT_GENERATED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
 
 components:
   securitySchemes:
@@ -1734,6 +1991,7 @@ components:
         - INVALID_STATUS_TRANSITION
         - MATCH_SIDES_INCOMPLETE
         - STATE_VERSION_CONFLICT
+        - NEXT_MATCH_STARTED
         # Courts and matches
         - INVALID_COURT
         - COURT_REQUIRED
@@ -1741,6 +1999,16 @@ components:
         - SIDE_ON_ANOTHER_COURT
         - MATCH_NOT_ON_TABLET_COURT
         - STATUS_NOT_ALLOWED_FOR_TABLET
+        # Scores
+        - INVALID_SCORE_EVENT
+        - SEQUENCE_GAP
+        - SEQUENCE_ALREADY_USED
+        - EVENT_ID_CONFLICT
+        - MATCH_NOT_IN_PROGRESS
+        - MATCH_NOT_FINISHED
+        - INVALID_SCORE
+        - SCORE_UNCHANGED
+        - SCORE_CORRECTED
         # Clubs and players (planned)
         - CLUB_NAME_ALREADY_EXISTS
         - INVALID_CLUB
@@ -1767,6 +2035,12 @@ components:
         - INVALID_DRAW_SETTINGS
         - INVALID_SWAP
         - INVALID_SERIES_SPLIT
+        # Schedule (planned)
+        - NO_MATCHES_TO_SCHEDULE
+        - NO_ACTIVE_COURT
+        - SCHEDULE_NOT_GENERATED
+        - MATCH_ALREADY_STARTED
+        - SLOT_TAKEN
         # Scores (planned)
         - INVALID_SCORE_EVENT
         - SEQUENCE_GAP
@@ -1938,15 +2212,13 @@ components:
           minimum: 10
           maximum: 120
           default: 25
-          x-status: planned
-          description: Planned. Average length of a match, warm-up included; used by the schedule
+          description: Average length of a match, warm-up included; used by the schedule
         convocationLeadMinutes:
           type: integer
           minimum: 0
           maximum: 120
           default: 30
-          x-status: planned
-          description: Planned. Players are called this long before their first match
+          description: Players are called this long before their first match
         publicVisibility:
           $ref: '#/components/schemas/PublicVisibility'
         competitionType: { $ref: '#/components/schemas/CompetitionType' }
@@ -2019,15 +2291,13 @@ components:
           minimum: 10
           maximum: 120
           default: 25
-          x-status: planned
-          description: Planned. Average length of a match, warm-up included; used by the schedule
+          description: Average length of a match, warm-up included; used by the schedule
         convocationLeadMinutes:
           type: integer
           minimum: 0
           maximum: 120
           default: 30
-          x-status: planned
-          description: Planned. Players are called this long before their first match
+          description: Players are called this long before their first match
         publicVisibility:
           $ref: '#/components/schemas/PublicVisibility'
         competitionType: { $ref: '#/components/schemas/CompetitionType' }
@@ -2085,8 +2355,7 @@ components:
         plannedEndDate:
           type: [string, 'null']
           format: date-time
-          x-status: planned
-          description: Planned. End of the slot of the event; after `plannedDate`
+          description: End of the slot of the event; after `plannedDate`
         thirdPlaceMatch:
           type: boolean
           default: false
@@ -2100,14 +2369,13 @@ components:
         minBirthYear:
           type: [integer, 'null']
           description: |
-            Planned. Oldest birth year allowed (youth categories: younger players may play up).
-            Only for AGE events.
-          x-status: planned
+            Oldest birth year allowed (youth categories: younger players may play up).
+            Only for AGE events (VALIDATION_FAILED otherwise); cleared when the event stops being one.
         maxBirthYear:
           type: [integer, 'null']
           description: |
-            Planned. Most recent birth year allowed (veterans). Only for AGE events.
-          x-status: planned
+            Most recent birth year allowed (veterans). Only for AGE events; not before
+            `minBirthYear`.
         poolCount: { type: [integer, 'null'], minimum: 1, maximum: 16 }
         poolSize:
           type: [integer, 'null']
@@ -2144,16 +2412,15 @@ components:
         plannedEndDate:
           type: [string, 'null']
           format: date-time
-          x-status: planned
-          description: Planned. End of the slot of the event; after `plannedDate`
+          description: End of the slot of the event; after `plannedDate`
         thirdPlaceMatch:
           type: boolean
           default: false
           x-status: planned
           description: Planned. The two semi-final losers play for third place
         maxEntries: { type: [integer, 'null'], minimum: 2, maximum: 256 }
-        minBirthYear: { type: [integer, 'null'], x-status: planned }
-        maxBirthYear: { type: [integer, 'null'], x-status: planned }
+        minBirthYear: { type: [integer, 'null'], minimum: 1900, maximum: 2100 }
+        maxBirthYear: { type: [integer, 'null'], minimum: 1900, maximum: 2100 }
         poolCount: { type: [integer, 'null'], minimum: 1 }
         poolSize: { type: [integer, 'null'], minimum: 3, maximum: 8 }
         qualifiersPerPool: { type: [integer, 'null'], minimum: 1, maximum: 7 }
@@ -2172,16 +2439,15 @@ components:
         plannedEndDate:
           type: [string, 'null']
           format: date-time
-          x-status: planned
-          description: Planned. End of the slot of the event; after `plannedDate`
+          description: End of the slot of the event; after `plannedDate`
         thirdPlaceMatch:
           type: boolean
           default: false
           x-status: planned
           description: Planned. The two semi-final losers play for third place
         maxEntries: { type: [integer, 'null'], minimum: 2, maximum: 256 }
-        minBirthYear: { type: [integer, 'null'], x-status: planned }
-        maxBirthYear: { type: [integer, 'null'], x-status: planned }
+        minBirthYear: { type: [integer, 'null'], minimum: 1900, maximum: 2100 }
+        maxBirthYear: { type: [integer, 'null'], minimum: 1900, maximum: 2100 }
         poolCount: { type: [integer, 'null'], minimum: 1 }
         poolSize: { type: [integer, 'null'], minimum: 3, maximum: 8 }
         qualifiersPerPool: { type: [integer, 'null'], minimum: 1, maximum: 7 }
@@ -2235,8 +2501,8 @@ components:
 
     Match:
       type: object
-      required: [id, tournamentId, eventId, round, sideA, sideB, courtId, status, winner,
-        outcome, stateVersion, startedAt, endedAt, createdAt, updatedAt]
+      required: [id, tournamentId, eventId, round, bracketPosition, pool, sideA, sideB, courtId, status,
+        winner, outcome, score, stateVersion, startedAt, endedAt, createdAt, updatedAt]
       properties:
         id: { type: string, format: uuid }
         tournamentId: { type: string, format: uuid }
@@ -2245,6 +2511,16 @@ components:
           type: [integer, 'null']
           minimum: 1
           description: Round in the draw, from 1; null when the match is not part of a draw
+        bracketPosition:
+          type: [integer, 'null']
+          minimum: 1
+          description: |
+            Position of a knockout match in its round, from 1 at the top of the bracket: the
+            winners of positions 2k-1 and 2k meet at position k of the next round (as sides A
+            and B). Null for a match out of a knockout bracket.
+        pool:
+          type: [string, 'null']
+          description: The pool of a pool match (its `round` is the round of the pool); null otherwise
         sideA:
           type: [string, 'null']
           format: uuid
@@ -2270,10 +2546,13 @@ components:
             - $ref: '#/components/schemas/MatchOutcome'
             - type: 'null'
           description: Set with `FINISHED` and `WALKOVER`
+        score: { $ref: '#/components/schemas/MatchScore' }
         stateVersion:
           type: integer
           minimum: 0
-          description: Incremented on every change; send it back to change the status
+          description: |
+            Incremented on every change, including every score change; send it back to
+            change the status
         startedAt:
           type: [string, 'null']
           format: date-time
@@ -2284,6 +2563,32 @@ components:
           description: When the match became `FINISHED`, `CANCELLED` or `WALKOVER`
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
+        number:
+          type: [integer, 'null']
+          minimum: 1
+          description: Match number in the tournament (shown to players and umpires)
+        phase:
+          oneOf:
+            - $ref: '#/components/schemas/MatchPhase'
+            - type: 'null'
+          description: Null for a match created by hand
+        sourceA:
+          oneOf:
+            - $ref: '#/components/schemas/MatchSource'
+            - type: 'null'
+          description: Where side A comes from while it is not known
+        sourceB:
+          oneOf:
+            - $ref: '#/components/schemas/MatchSource'
+            - type: 'null'
+        plannedStartAt:
+          type: [string, 'null']
+          format: date-time
+          description: Start time in the schedule
+        plannedCourtId:
+          type: [string, 'null']
+          format: uuid
+          description: Court in the schedule (the real court is `courtId`)
 
     CreateMatchRequest:
       type: object
@@ -2313,6 +2618,154 @@ components:
           type: [string, 'null']
           enum: [NORMAL, RETIRED, null]
           description: Required for `FINISHED`
+
+    # ------------------------------------------------------------ Scores
+    ScoreEventType:
+      type: string
+      enum: [POINT, UNDO]
+      description: |
+        - `POINT`: a rally won by `side`.
+        - `UNDO`: cancels the last `POINT` that is not cancelled yet. It is also accepted
+          after the point that won the match: the match is then in progress again.
+
+        Game and match ends are computed by the server from the points and the scoring
+        rules of the tournament. A retirement is a status change (`changeMatchStatus`).
+
+    ScoreEvent:
+      type: object
+      required: [id, sequence, type, occurredAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Generated by the tablet; the same event always keeps the same id
+        sequence:
+          type: integer
+          minimum: 1
+          description: Position of the event in the match, from 1, without gaps
+        type: { $ref: '#/components/schemas/ScoreEventType' }
+        side:
+          allOf: [{ $ref: '#/components/schemas/MatchSide' }]
+          description: Required for `POINT`, absent for `UNDO`
+        occurredAt:
+          type: string
+          format: date-time
+          description: When the umpire entered the event, from the tablet clock
+
+    ScoreEventBatch:
+      type: object
+      required: [events]
+      properties:
+        events:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items: { $ref: '#/components/schemas/ScoreEvent' }
+
+    GameScore:
+      type: object
+      required: [a, b]
+      properties:
+        a: { type: integer, minimum: 0 }
+        b: { type: integer, minimum: 0 }
+
+    MatchScore:
+      type: object
+      required: [games, winner]
+      properties:
+        games:
+          type: array
+          description: |
+            Score of each game played or in progress, in order; empty before the first
+            point. A game starts with its first point.
+          items: { $ref: '#/components/schemas/GameScore' }
+        winner:
+          type: [string, 'null']
+          enum: [A, B, null]
+          description: Set once the match is won on points
+
+    CorrectScoreRequest:
+      type: object
+      required: [stateVersion, games, outcome]
+      properties:
+        stateVersion:
+          type: integer
+          minimum: 0
+          description: The `stateVersion` of the match as read by the client
+        games:
+          type: array
+          maxItems: 9
+          description: Every game, in order; may be empty for a retirement before the first point
+          items: { $ref: '#/components/schemas/GameScore' }
+        outcome: { type: string, enum: [NORMAL, RETIRED] }
+        winner:
+          type: [string, 'null']
+          enum: [A, B, null]
+          description: Required for `RETIRED`
+        reason: { type: [string, 'null'], maxLength: 500 }
+
+    MatchResult:
+      type: object
+      required: [games, winner, outcome]
+      properties:
+        games:
+          type: array
+          items: { $ref: '#/components/schemas/GameScore' }
+        winner: { $ref: '#/components/schemas/MatchSide' }
+        outcome: { type: string, enum: [NORMAL, RETIRED] }
+
+    ScoreCorrection:
+      type: object
+      required: [id, matchId, author, correctedAt, reason, before, after]
+      properties:
+        id: { type: string, format: uuid }
+        matchId: { type: string, format: uuid }
+        author:
+          type: object
+          required: [id, email]
+          properties:
+            id: { type: string, format: uuid }
+            email: { type: string, format: email }
+        correctedAt: { type: string, format: date-time }
+        reason: { type: [string, 'null'] }
+        before: { $ref: '#/components/schemas/MatchResult' }
+        after: { $ref: '#/components/schemas/MatchResult' }
+
+    ScoreEventAck:
+      type: object
+      required: [acceptedIds, duplicateIds, lastSequence, score, status, stateVersion]
+      properties:
+        acceptedIds:
+          type: array
+          description: Events applied by this request
+          items: { type: string, format: uuid }
+        duplicateIds:
+          type: array
+          description: Events already received before, not applied again
+          items: { type: string, format: uuid }
+        lastSequence:
+          type: integer
+          minimum: 0
+          description: Highest sequence applied for the match; the next event is lastSequence + 1
+        score: { $ref: '#/components/schemas/MatchScore' }
+        status:
+          allOf: [{ $ref: '#/components/schemas/MatchStatus' }]
+          description: The status of the match after the events, e.g. `FINISHED` after the winning point
+        stateVersion:
+          type: integer
+          minimum: 0
+          description: The `stateVersion` of the match after the events
+
+    ScoreEventProblem:
+      description: Problem Details of a rejected batch
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          properties:
+            expectedSequence:
+              type: integer
+              minimum: 1
+              description: With `SEQUENCE_GAP`, the sequence the tablet must send again from
 
     AssignMatchToCourtRequest:
       type: object
@@ -2409,7 +2862,7 @@ components:
           format: date-time
           description: null while the tablet is paired
 
-    # ------------------------------------------------------------ Clubs (planned)
+    # ------------------------------------------------------------ Clubs
     Club:
       type: object
       required: [id, name, city, address, email, phone, logoUrl]
@@ -2452,7 +2905,7 @@ components:
         email: { type: [string, 'null'], format: email, maxLength: 254 }
         phone: { type: [string, 'null'], maxLength: 30 }
 
-    # ------------------------------------------------------------ Players (planned)
+    # ------------------------------------------------------------ Players
     Player:
       type: object
       required:
@@ -2571,7 +3024,7 @@ components:
           $ref: '#/components/schemas/PlayerRankings'
           description: Replaces the three rankings; missing on creation = no ranking
 
-    # ------------------------------------------------------------ Registrations (planned)
+    # ------------------------------------------------------------ Registrations
     Registration:
       type: object
       required: [id, tournamentId, eventId, status, player, partner, registeredAt, createdAt]
@@ -2623,7 +3076,7 @@ components:
                 description: |
                   INCOMPATIBLE_EVENT, PLAYER_NOT_ELIGIBLE, PARTNER_NOT_ELIGIBLE,
                   ALREADY_REGISTERED, PARTNER_ALREADY_REGISTERED, EVENT_FULL,
-                  REGISTRATION_NOT_FOUND
+                  REGISTRATION_NOT_FOUND, DRAW_PUBLISHED (draw of its event published)
               message: { type: string }
 
     CreateRegistrationRequest:
@@ -2911,12 +3364,19 @@ components:
         - pools
         - bracket
         - excludedRegistrationIds
+        - randomSeed
         - createdAt
         - publishedAt
       properties:
         eventId: { type: string, format: uuid }
         status: { $ref: '#/components/schemas/DrawStatus' }
         seedCount: { type: integer, minimum: 0 }
+        randomSeed:
+          type: integer
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Seed of the random draw, to replay it (see `createDraw`)
         pools:
           type: array
           description: Empty for single elimination
@@ -2933,6 +3393,34 @@ components:
         createdAt: { type: string, format: date-time }
         publishedAt: { type: [string, 'null'], format: date-time }
 
+    PoolStanding:
+      type: object
+      required: [pool, qualifiers, complete, rows]
+      properties:
+        pool: { type: string, example: A }
+        qualifiers: { type: integer, minimum: 0 }
+        complete: { type: boolean, description: Every match of the pool is over }
+        rows:
+          type: array
+          description: From rank 1
+          items:
+            type: object
+            required: [rank, registrationId, played, won, lost, gamesWon, gamesLost, pointsWon,
+              pointsLost, decidedByLot]
+            properties:
+              rank: { type: integer, minimum: 1 }
+              registrationId: { type: string, format: uuid }
+              played: { type: integer, minimum: 0 }
+              won: { type: integer, minimum: 0 }
+              lost: { type: integer, minimum: 0 }
+              gamesWon: { type: integer, minimum: 0 }
+              gamesLost: { type: integer, minimum: 0 }
+              pointsWon: { type: integer, minimum: 0 }
+              pointsLost: { type: integer, minimum: 0 }
+              decidedByLot:
+                type: boolean
+                description: Tied on every criterion with others; placed in the order of the draw
+
     DrawSettings:
       type: object
       description: All optional; missing or null = event value, then default
@@ -2940,6 +3428,12 @@ components:
         poolCount: { type: [integer, 'null'], minimum: 1, maximum: 16 }
         qualifiersPerPool: { type: [integer, 'null'], minimum: 1, maximum: 7 }
         seedCount: { type: [integer, 'null'], minimum: 0 }
+        randomSeed:
+          type: [integer, 'null']
+          format: int64
+          minimum: 0
+          maximum: 9007199254740991
+          description: Seed of the random draw (at most 2^53 - 1, read exactly in JavaScript); null = a new random value
 
     DrawSlotRef:
       oneOf:
@@ -2976,7 +3470,7 @@ components:
               label: { type: string, maxLength: 50, example: Série 1 }
               registrationIds:
                 type: array
-                minItems: 2
+                minItems: 3
                 items: { type: string, format: uuid }
 
     SeriesSplitResult:
@@ -2986,105 +3480,142 @@ components:
         events:
           type: array
           items: { $ref: '#/components/schemas/Event' }
-    # ------------------------------------------------------------ Scores
-    ScoreEventType:
-      type: string
-      enum: [POINT, UNDO]
-      description: |
-        - `POINT`: a rally won by `side`.
-        - `UNDO`: cancels the last `POINT` that is not cancelled yet. It is also accepted
-          after the last point of a finished match: the match is then in progress again.
-
-        Game and match ends are computed by the server from the points and the scoring
-        rules of the tournament. Other events (cards, retirement) will be added with the
-        match lifecycle (#143).
-
-    ScoreEvent:
-      type: object
-      required: [id, sequence, type, occurredAt]
-      properties:
-        id:
-          type: string
-          format: uuid
-          description: Generated by the tablet; the same event always keeps the same id
-        sequence:
-          type: integer
-          minimum: 1
-          description: Position of the event in the match, from 1, without gaps
-        type: { $ref: '#/components/schemas/ScoreEventType' }
-        side:
-          allOf: [{ $ref: '#/components/schemas/MatchSide' }]
-          description: Required for `POINT`, absent for `UNDO`
-        occurredAt:
-          type: string
-          format: date-time
-          description: When the umpire entered the event, from the tablet clock
-
-    ScoreEventBatch:
-      type: object
-      required: [events]
-      properties:
-        events:
-          type: array
-          minItems: 1
-          maxItems: 100
-          items: { $ref: '#/components/schemas/ScoreEvent' }
-
-    GameScore:
-      type: object
-      required: [a, b]
-      properties:
-        a: { type: integer, minimum: 0 }
-        b: { type: integer, minimum: 0 }
-
-    MatchScore:
-      type: object
-      required: [games, winner]
-      properties:
-        games:
-          type: array
-          description: Score of each game played or in progress, in order
-          items: { $ref: '#/components/schemas/GameScore' }
-        winner:
-          type: [string, 'null']
-          enum: [A, B, null]
-          description: Set once the match is won
-
-    ScoreEventAck:
-      type: object
-      required: [acceptedIds, duplicateIds, lastSequence, score]
-      properties:
-        acceptedIds:
-          type: array
-          description: Events applied by this request
-          items: { type: string, format: uuid }
-        duplicateIds:
-          type: array
-          description: Events already received before, not applied again
-          items: { type: string, format: uuid }
-        lastSequence:
-          type: integer
-          minimum: 0
-          description: Highest sequence applied for the match; the next event is lastSequence + 1
-        score: { $ref: '#/components/schemas/MatchScore' }
-
-    ScoreEventProblem:
-      description: Problem Details of a rejected batch
-      allOf:
-        - $ref: '#/components/schemas/ProblemDetail'
-        - type: object
-          properties:
-            expectedSequence:
-              type: integer
-              minimum: 1
-              description: With `SEQUENCE_GAP`, the sequence the tablet must send again from
 
     PublicVisibility:
       type: string
       enum: [ON_PUBLISH, AT_START]
       default: ON_PUBLISH
-      x-status: planned
       description: |
-        Planned. When the public pages show draws and schedule: `ON_PUBLISH` as soon as the
+        When the public pages show draws and schedule: `ON_PUBLISH` as soon as the
         organizer publishes them, `AT_START` only from the first day of the tournament (players
         still get their call time).
+
+    # ---------------------------------------------------------- Schedule
+    MatchPhase:
+      type: string
+      enum: [POOL, KNOCKOUT, THIRD_PLACE]
+
+    MatchSource:
+      oneOf:
+        - type: object
+          required: [kind, pool, rank]
+          properties:
+            kind: { const: POOL_RANK }
+            pool: { type: string, example: A }
+            rank: { type: integer, minimum: 1 }
+        - type: object
+          required: [kind, matchId]
+          properties:
+            kind: { type: string, enum: [WINNER, LOSER] }
+            matchId: { type: string, format: uuid }
+      description: |
+        Where a side comes from while it is not known. When the source match ends (winner or
+        loser) or the pool is over (rank), the side is filled and a `SCHEDULED` match with
+        both sides becomes `READY`.
+
+    ScheduleStatus:
+      type: string
+      enum: [NOT_GENERATED, DRAFT, PUBLISHED]
+
+    ScheduleWarning:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum: [NO_SLOT, OUTSIDE_SLOT, REST_TOO_SHORT, ORDER, UNSCHEDULED]
+          description: |
+            - `NO_SLOT`: the event has no `plannedDate` (`eventId`)
+            - `OUTSIDE_SLOT`: `count` matches of the event start before or end after its slot
+            - `REST_TOO_SHORT`: a player of the match does not get `minimumRestMinutes`
+              (`matchId`)
+            - `ORDER`: the match is placed before a match it depends on ends (`matchId`)
+            - `UNSCHEDULED`: `count` matches to play have no planned time
+        eventId: { type: string, format: uuid }
+        matchId: { type: string, format: uuid }
+        count: { type: integer, minimum: 1 }
+
+    Schedule:
+      type: object
+      required:
+        - tournamentId
+        - status
+        - events
+        - generatedAt
+        - publishedAt
+        - firstStartAt
+        - lastEndAt
+        - warnings
+      properties:
+        tournamentId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/ScheduleStatus' }
+        events:
+          type: array
+          description: Events with matches, in schedule order
+          items: { $ref: '#/components/schemas/ScheduleEvent' }
+        generatedAt: { type: [string, 'null'], format: date-time }
+        publishedAt: { type: [string, 'null'], format: date-time }
+        firstStartAt: { type: [string, 'null'], format: date-time }
+        lastEndAt: { type: [string, 'null'], format: date-time }
+        warnings:
+          type: array
+          items: { $ref: '#/components/schemas/ScheduleWarning' }
+
+    ScheduleMoveRequest:
+      type: object
+      required: [matchId, plannedStartAt, courtId]
+      properties:
+        matchId: { type: string, format: uuid }
+        plannedStartAt: { type: string, format: date-time }
+        courtId: { type: string, format: uuid }
+
+    ScheduleEventSetting:
+      type: object
+      required: [eventId, offsetSlots]
+      properties:
+        eventId: { type: string, format: uuid }
+        offsetSlots:
+          type: integer
+          minimum: -100
+          maximum: 100
+          description: Shift of the earliest start of the event, in slots of `averageMatchMinutes`
+        startAt:
+          type: [string, 'null']
+          format: date-time
+          description: Earliest start of the event, replacing its `plannedDate` (e.g. the next day)
+        stageStarts:
+          type: array
+          description: Later stages of the event cannot start before these times
+          items: { $ref: '#/components/schemas/ScheduleStageStart' }
+
+    ScheduleEvent:
+      allOf:
+        - $ref: '#/components/schemas/ScheduleEventSetting'
+        - type: object
+          required: [matchCount, firstStartAt, lastEndAt]
+          properties:
+            matchCount: { type: integer, minimum: 0 }
+            firstStartAt: { type: [string, 'null'], format: date-time }
+            lastEndAt: { type: [string, 'null'], format: date-time }
+
+    ScheduleGenerateRequest:
+      type: object
+      properties:
+        events:
+          type: array
+          description: Event order (first = priority) and shifts
+          items: { $ref: '#/components/schemas/ScheduleEventSetting' }
+
+    ScheduleStage:
+      type: string
+      enum: [KNOCKOUT, QUARTER, SEMI, FINAL]
+      description: |
+        `KNOCKOUT`: every knockout match; `QUARTER`: quarter-finals and later; `SEMI`:
+        semi-finals and final; `FINAL`: final. The third place match follows every stage.
+
+    ScheduleStageStart:
+      type: object
+      required: [stage, at]
+      properties:
+        stage: { $ref: '#/components/schemas/ScheduleStage' }
+        at: { type: string, format: date-time }

@@ -57,8 +57,13 @@ public class EventService {
 		}
 		PoolStructure structure = resolveStructure(tournament.drawFormat(), PoolStructure.NONE, request.poolCount(),
 				request.poolSize(), request.qualifiersPerPool());
-		return EventResponse.from(repository.save(new Event(tournamentId, name, request.discipline(),
-				request.categoryType(), categoryLabel, request.plannedDate(), request.maxEntries(), structure)));
+		BirthYearBounds birthYears = resolveBirthYears(request.categoryType(),
+				new BirthYearBounds(request.minBirthYear(), request.maxBirthYear()), true);
+		checkSlot(request.plannedDate(), request.plannedEndDate());
+		Event event = new Event(tournamentId, name, request.discipline(), request.categoryType(), categoryLabel,
+				request.plannedDate(), request.maxEntries(), birthYears, structure);
+		event.changePlannedEndDate(request.plannedEndDate());
+		return EventResponse.from(repository.save(event));
 	}
 
 	@Transactional
@@ -79,9 +84,25 @@ public class EventService {
 		PoolStructure structure = resolveStructure(tournament.drawFormat(), current, request.poolCount(),
 				request.poolSize(), request.qualifiersPerPool());
 		Instant plannedDate = request.plannedDateSent() ? request.plannedDate() : event.getPlannedDate();
+		Instant plannedEndDate = request.plannedEndDateSent() ? request.plannedEndDate() : event.getPlannedEndDate();
+		checkSlot(plannedDate, plannedEndDate);
 		Integer maxEntries = request.maxEntriesSent() ? request.maxEntries() : event.getMaxEntries();
-		event.update(name, discipline, categoryType, categoryLabel, plannedDate, maxEntries, structure);
+		BirthYearBounds currentYears = event.getBirthYears();
+		BirthYearBounds requestedYears = new BirthYearBounds(
+				request.minBirthYearSent() ? request.minBirthYear() : currentYears.min(),
+				request.maxBirthYearSent() ? request.maxBirthYear() : currentYears.max());
+		BirthYearBounds birthYears = resolveBirthYears(categoryType, requestedYears,
+				request.minBirthYearSent() || request.maxBirthYearSent());
+		event.update(name, discipline, categoryType, categoryLabel, plannedDate, maxEntries, birthYears, structure);
+		event.changePlannedEndDate(plannedEndDate);
 		return EventResponse.from(event);
+	}
+
+	/** The end of the slot of an event comes after its start. */
+	private static void checkSlot(Instant plannedDate, Instant plannedEndDate) {
+		if (plannedDate != null && plannedEndDate != null && !plannedEndDate.isAfter(plannedDate)) {
+			throw new InvalidRequestException("INVALID_DATE_RANGE", "plannedEndDate must be after plannedDate");
+		}
 	}
 
 	@Transactional
@@ -89,7 +110,26 @@ public class EventService {
 		repository.delete(getEvent(id));
 	}
 
-	private static String resolveCategoryLabel(CategoryType categoryType, String categoryLabel) {
+	/**
+	 * Birth-year bounds are only for age events: sent for another category, they are refused;
+	 * kept from before, they are cleared when the event stops being an age event.
+	 */
+	private static BirthYearBounds resolveBirthYears(CategoryType categoryType, BirthYearBounds requested,
+			boolean sent) {
+		if (categoryType != CategoryType.AGE) {
+			if (sent && (requested.min() != null || requested.max() != null)) {
+				throw new FieldValidationException(requested.min() != null ? "minBirthYear" : "maxBirthYear",
+						"only allowed for an AGE event");
+			}
+			return BirthYearBounds.NONE;
+		}
+		if (requested.min() != null && requested.max() != null && requested.min() > requested.max()) {
+			throw new FieldValidationException("maxBirthYear", "must be greater than or equal to minBirthYear");
+		}
+		return requested;
+	}
+
+		private static String resolveCategoryLabel(CategoryType categoryType, String categoryLabel) {
 		if (categoryType == CategoryType.OPEN) {
 			return null;
 		}

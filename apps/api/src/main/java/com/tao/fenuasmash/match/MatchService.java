@@ -1,6 +1,9 @@
 package com.tao.fenuasmash.match;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -12,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -52,12 +56,19 @@ public class MatchService {
 
 	private final CourtService courtService;
 
+	private final ApplicationEventPublisher events;
+
+	private final ScoreCorrectionRepository correctionRepository;
+
 	MatchService(MatchRepository repository, EventService eventService, TournamentService tournamentService,
-			CourtService courtService) {
+			CourtService courtService, ApplicationEventPublisher events,
+			ScoreCorrectionRepository correctionRepository) {
 		this.repository = repository;
 		this.eventService = eventService;
 		this.tournamentService = tournamentService;
 		this.courtService = courtService;
+		this.events = events;
+		this.correctionRepository = correctionRepository;
 	}
 
 	public List<MatchResponse> findAllByEvent(UUID eventId) {
@@ -73,6 +84,69 @@ public class MatchService {
 		List<Match> matches = statuses.isEmpty() ? repository.findAllByTournament(tournamentId)
 				: repository.findAllByTournamentAndStatusIn(tournamentId, statuses);
 		return matches.stream().map(MatchResponse::from).toList();
+	}
+
+	/** Calling order: planned start, then number; matches out of the schedule last. */
+	private static final Comparator<Match> SCHEDULE_ORDER = Comparator
+		.comparing(Match::getPlannedStartAt, Comparator.nullsLast(Comparator.naturalOrder()))
+		.thenComparing(Match::getNumber, Comparator.nullsLast(Comparator.naturalOrder()));
+
+	/** Matches the schedule places: not started yet. */
+	public static final Set<MatchStatus> PLANNABLE = Set.of(MatchStatus.SCHEDULED, MatchStatus.READY);
+
+	/**
+	 * Replaces the planned place of every match not started yet of the tournament: the ones in
+	 * {@code plan} get their place, the others leave the schedule. Matches on a court or over
+	 * keep theirs.
+	 */
+	@Transactional
+	public void replacePlan(UUID tournamentId, Map<UUID, PlannedSlot> plan) {
+		checkTournamentExists(tournamentId);
+		for (Match match : repository.findAllByTournamentAndStatusIn(tournamentId, PLANNABLE)) {
+			PlannedSlot slot = plan.get(match.getId());
+			match.planAt((slot != null) ? slot.startAt() : null, (slot != null) ? slot.courtId() : null);
+		}
+		repository.flush();
+	}
+
+	/**
+	 * Puts a match not started yet at a time on a court of the schedule. A match not started
+	 * yet already there takes the former place of the moved match.
+	 * @throws NotFoundException `MATCH_NOT_FOUND` for a match out of the tournament
+	 * @throws ConflictException `MATCH_ALREADY_STARTED` for a match on a court or over,
+	 * `COURT_INACTIVE`, or `SLOT_TAKEN` when a started match is at that place
+	 */
+	@Transactional
+	public void moveInSchedule(UUID tournamentId, UUID matchId, Instant startAt, UUID courtId) {
+		Match match = repository.findById(matchId)
+			.filter((found) -> found.getTournamentId().equals(tournamentId))
+			.orElseThrow(() -> new NotFoundException("Match", matchId));
+		if (!PLANNABLE.contains(match.getStatus())) {
+			throw new ConflictException("MATCH_ALREADY_STARTED",
+					"Match " + matchId + " is " + match.getStatus() + ": only a match not started yet is moved");
+		}
+		CourtResponse court = courtService.findById(courtId);
+		if (!court.tournamentId().equals(tournamentId)) {
+			throw new NotFoundException("Court", courtId);
+		}
+		courtService.ensureActive(courtId);
+		repository.lockTournament(tournamentId);
+		Instant start = startAt.truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+		Optional<Match> there = repository.findAllByTournament(tournamentId)
+			.stream()
+			.filter((other) -> !other.getId().equals(matchId) && courtId.equals(other.getPlannedCourtId())
+					&& start.equals(other.getPlannedStartAt()))
+			.findFirst();
+		if (there.isPresent()) {
+			Match other = there.get();
+			if (!PLANNABLE.contains(other.getStatus())) {
+				throw new ConflictException("SLOT_TAKEN",
+						"Match " + other.getId() + " is already at that place and has started");
+			}
+			other.planAt(match.getPlannedStartAt(), match.getPlannedCourtId());
+		}
+		match.planAt(start, courtId);
+		repository.flush();
 	}
 
 	public MatchResponse findById(UUID id) {
@@ -91,6 +165,7 @@ public class MatchService {
 			.collect(Collectors.toCollection(HashSet::new));
 		return repository.findAllByTournamentAndStatusIn(tournamentId, Set.of(MatchStatus.READY))
 			.stream()
+			.sorted(SCHEDULE_ORDER)
 			.map(match -> new QueuedMatchResponse(MatchResponse.from(match),
 					!sidesOnCourt.contains(match.getSideA()) && !sidesOnCourt.contains(match.getSideB())))
 			.toList();
@@ -122,6 +197,55 @@ public class MatchService {
 		Match match = new Match(event.tournamentId(), eventId, request.round(), request.sideA(), request.sideB(),
 				Instant.now());
 		return MatchResponse.from(repository.saveAndFlush(match));
+	}
+
+	/**
+	 * Creates the matches of the knockout bracket of an event, all {@code SCHEDULED}: those
+	 * with both sides are ready to be played once the organizer marks them {@code READY}.
+	 */
+	@Transactional
+	public List<MatchResponse> createKnockout(UUID eventId, List<KnockoutMatch> matches) {
+		EventResponse event = eventService.findById(eventId);
+		Instant now = Instant.now();
+		List<KnockoutMatch> ordered = matches.stream()
+			.sorted(Comparator.comparingInt(KnockoutMatch::round).thenComparingInt(KnockoutMatch::position))
+			.toList();
+		Map<String, Match> byPlace = new HashMap<>();
+		List<Match> created = new ArrayList<>();
+		int number = nextNumber(event.tournamentId());
+		for (KnockoutMatch planned : ordered) {
+			Match match = new Match(event.tournamentId(), eventId, planned.round(), planned.position(),
+					planned.sideA(), planned.sideB(), now);
+			match.numbered(number++);
+			match.comesFrom(sourceOf(planned.sideA(), planned.sourceA(), byPlace, planned, 2 * planned.position() - 1),
+					sourceOf(planned.sideB(), planned.sourceB(), byPlace, planned, 2 * planned.position()));
+			byPlace.put(planned.round() + ":" + planned.position(), match);
+			created.add(match);
+		}
+		return repository.saveAllAndFlush(created).stream().map(MatchResponse::from).toList();
+	}
+
+	/**
+	 * Where an unknown side of a knockout match comes from: the pool rank of the bracket line,
+	 * or else the winner of the match at {@code previousPosition} in the previous round.
+	 */
+	private static MatchSource sourceOf(UUID side, MatchSource poolRank, Map<String, Match> byPlace,
+			KnockoutMatch planned, int previousPosition) {
+		if (side != null) {
+			return null;
+		}
+		if (poolRank != null) {
+			return poolRank;
+		}
+		Match previous = byPlace.get((planned.round() - 1) + ":" + previousPosition);
+		return (previous != null) ? MatchSource.winnerOf(previous.getId()) : null;
+	}
+
+	/** The next match number of the tournament, once it is locked against another publication. */
+	private int nextNumber(UUID tournamentId) {
+		repository.lockTournament(tournamentId);
+		Integer max = repository.findMaxNumber(tournamentId);
+		return (max != null) ? max + 1 : 1;
 	}
 
 	/**
@@ -194,6 +318,14 @@ public class MatchService {
 			throw courtRequired("A match is called with POST /api/matches/" + id + "/court, which sets its court");
 		}
 		MatchOutcome outcome = resolveOutcome(next, request.winner(), request.outcome());
+		if (current == MatchStatus.FINISHED && next != MatchStatus.FINISHED) {
+			if (correctionRepository.existsByMatchId(id)) {
+				// Its points no longer give its score: play cannot go on from them
+				throw new ConflictException("SCORE_CORRECTED",
+						"The score of match " + id + " was corrected: correct it again instead of reopening it");
+			}
+			checkCanReopen(match);
+		}
 		if (!current.isOnCourt() && next.isOnCourt()) {
 			// Reopening a finished match puts it back on its court
 			if (match.getCourtId() == null) {
@@ -202,9 +334,113 @@ public class MatchService {
 			repository.lockTournament(match.getTournamentId());
 			checkCourtIsFree(match, match.getCourtId());
 		}
-		match.moveTo(next, request.winner(), outcome, Instant.now());
+		UUID previousWinner = winnerOf(match);
+		Instant now = Instant.now();
+		match.moveTo(next, request.winner(), outcome, now);
+		afterResultChange(match, previousWinner, now);
 		// Flushed now, so that the answer carries the new state version
 		return MatchResponse.from(repository.saveAndFlush(match));
+	}
+
+	/**
+	 * The match the winner of a knockout match plays next: positions 2k-1 and 2k of a round
+	 * feed position k of the next one. Empty for the final and for a match out of a bracket.
+	 */
+	private Optional<Match> followingMatch(Match match) {
+		if (match.getBracketPosition() == null) {
+			return Optional.empty();
+		}
+		return repository.findByEventIdAndRoundAndBracketPosition(match.getEventId(), match.getRound() + 1,
+				(match.getBracketPosition() + 1) / 2);
+	}
+
+	/** The registration that won the match, or null while it has no winner. */
+	static UUID winnerOf(Match match) {
+		return (match.getStatus() == MatchStatus.FINISHED || match.getStatus() == MatchStatus.WALKOVER)
+				? match.sideOf(match.getWinner()) : null;
+	}
+
+	/**
+	 * A finished knockout match can be reopened only while its winner has not been called to
+	 * the next match.
+	 * @throws ConflictException `NEXT_MATCH_STARTED` otherwise
+	 */
+	void checkCanReopen(Match match) {
+		Optional<Match> following = followingMatch(match);
+		if (following.isPresent() && following.get().getStatus().compareTo(MatchStatus.READY) > 0) {
+			throw new ConflictException("NEXT_MATCH_STARTED", "The winner of match " + match.getId()
+					+ " already plays the next match: it cannot be reopened");
+		}
+	}
+
+	/**
+	 * After any change of status or score. A knockout match keeps its next match in line with
+	 * its result: the winner takes its side (A from an odd position, B from an even one), and
+	 * leaves it when the match is reopened; {@code previousWinner} is the winner before the
+	 * change. A pool match tells that its pool may be over, or no longer ({@link PoolMatchChanged}).
+	 */
+	void afterResultChange(Match match, UUID previousWinner, Instant now) {
+		followingMatch(match).ifPresent((nextMatch) -> moveWinnerOn(match, nextMatch, previousWinner, now));
+		if (match.getPool() != null) {
+			repository.flush();
+			events.publishEvent(new PoolMatchChanged(match.getEventId(), match.getPool()));
+		}
+	}
+
+	/** Creates the matches of the pools of an event, all {@code SCHEDULED}. */
+	@Transactional
+	public List<MatchResponse> createPoolMatches(UUID eventId, List<PoolMatch> matches) {
+		EventResponse event = eventService.findById(eventId);
+		Instant now = Instant.now();
+		// Numbered pools round by round
+		List<PoolMatch> ordered = new ArrayList<>(matches);
+		ordered.sort(Comparator.comparingInt(PoolMatch::round).thenComparing(PoolMatch::pool));
+		int number = nextNumber(event.tournamentId());
+		List<Match> created = new ArrayList<>();
+		for (PoolMatch planned : ordered) {
+			Match match = new Match(event.tournamentId(), eventId, planned.round(), null, planned.sideA(),
+					planned.sideB(), now)
+				.inPool(planned.pool());
+			match.numbered(number++);
+			created.add(match);
+		}
+		return repository.saveAllAndFlush(created).stream().map(MatchResponse::from).toList();
+	}
+
+	/**
+	 * Places a registration on a side of a knockout match not started yet, or empties it with
+	 * null: a pool qualifier, once its pool is over.
+	 * @throws ConflictException `NEXT_MATCH_STARTED` when the match is already called or played
+	 */
+	@Transactional
+	public void placeInKnockout(UUID eventId, int round, int position, MatchSide side, UUID registration) {
+		Match match = repository.findByEventIdAndRoundAndBracketPosition(eventId, round, position)
+			.orElseThrow(() -> new IllegalStateException(
+					"No knockout match at round " + round + ", position " + position + " of event " + eventId));
+		if (Objects.equals(match.sideOf(side), registration)) {
+			return;
+		}
+		if (match.getStatus().compareTo(MatchStatus.READY) > 0) {
+			throw new ConflictException("NEXT_MATCH_STARTED",
+					"The knockout match of this pool qualifier has already started");
+		}
+		match.placeOn(side, registration, Instant.now());
+		repository.save(match);
+	}
+
+	private void moveWinnerOn(Match match, Match nextMatch, UUID previousWinner, Instant now) {
+		MatchSide side = (match.getBracketPosition() % 2 == 1) ? MatchSide.A : MatchSide.B;
+		UUID winner = winnerOf(match);
+		UUID placed = nextMatch.sideOf(side);
+		if (Objects.equals(placed, winner) || (winner == null && !Objects.equals(placed, previousWinner))) {
+			return;
+		}
+		if (nextMatch.getStatus().compareTo(MatchStatus.READY) > 0) {
+			throw new ConflictException("NEXT_MATCH_STARTED",
+					"The next match of match " + match.getId() + " has already started");
+		}
+		nextMatch.placeOn(side, winner, now);
+		repository.save(nextMatch);
 	}
 
 	/**
@@ -234,7 +470,7 @@ public class MatchService {
 		};
 	}
 
-	private static void checkStateVersion(Match match, int stateVersion) {
+	static void checkStateVersion(Match match, int stateVersion) {
 		if (match.getStateVersion() != stateVersion) {
 			throw new ConflictException(STATE_VERSION_CONFLICT, "Match " + match.getId() + " is at state version "
 					+ match.getStateVersion() + ", not " + stateVersion);
@@ -242,7 +478,7 @@ public class MatchService {
 	}
 
 	/** To call with the tournament locked, so that the answer stays true until the commit. */
-	private void checkCourtIsFree(Match match, UUID courtId) {
+	void checkCourtIsFree(Match match, UUID courtId) {
 		Optional<Match> onCourt = repository.findOnCourt(courtId, MatchStatus.ON_COURT)
 			.filter(other -> !other.getId().equals(match.getId()));
 		if (onCourt.isPresent()) {
