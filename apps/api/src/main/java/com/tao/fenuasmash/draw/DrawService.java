@@ -2,13 +2,16 @@ package com.tao.fenuasmash.draw;
 
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,7 +34,9 @@ import com.tao.fenuasmash.registration.RegistrationResponse;
 import com.tao.fenuasmash.registration.RegistrationService;
 import com.tao.fenuasmash.registration.RegistrationStatus;
 import com.tao.fenuasmash.tournament.Discipline;
+import com.tao.fenuasmash.tournament.ScheduleStatus;
 import com.tao.fenuasmash.tournament.ScoringRules;
+import com.tao.fenuasmash.tournament.TournamentResponse;
 import com.tao.fenuasmash.tournament.TournamentService;
 
 /**
@@ -163,12 +168,71 @@ public class DrawService {
 	/** The ranking of each pool, from the results of its matches so far. */
 	List<PoolStandingResponse> standings(UUID eventId) {
 		EventResponse event = eventService.findById(eventId);
-		Draw draw = getDraw(eventId);
-		ScoringRules scoring = tournamentService.findById(event.tournamentId()).scoring();
+		return standings(getDraw(eventId), tournamentService.findById(event.tournamentId()),
+				matchService.findAllByEvent(eventId));
+	}
+
+	/**
+	 * The same rankings, for visitors.
+	 * @throws NotFoundException `DRAW_NOT_FOUND` while the public may not see the draw
+	 */
+	List<PoolStandingResponse> publicStandings(UUID eventId) {
+		TournamentResponse tournament = tournamentService.findById(eventService.findById(eventId).tournamentId());
+		return standings(getPublicDraw(eventId, tournament), tournament, matchService.findAllByEvent(eventId));
+	}
+
+	/**
+	 * Entries, rankings, bracket and matches of an event, for visitors.
+	 * @throws NotFoundException `DRAW_NOT_FOUND` while the public may not see the draw
+	 */
+	EventResultsResponse publicResults(UUID eventId) {
+		TournamentResponse tournament = tournamentService.findById(eventService.findById(eventId).tournamentId());
+		Draw draw = getPublicDraw(eventId, tournament);
+		Map<UUID, Integer> seeds = new HashMap<>();
+		draw.getPoolEntries().forEach((entry) -> seeds.put(entry.registrationId(), entry.seed()));
+		draw.getBracket()
+			.stream()
+			.filter((line) -> line.registrationId() != null)
+			.forEach((line) -> seeds.put(line.registrationId(), line.seed()));
+		List<EventResultsResponse.Entry> entries = registrationService.findAllByEvent(eventId)
+			.stream()
+			.filter((registration) -> seeds.containsKey(registration.id()))
+			.map((registration) -> new EventResultsResponse.Entry(registration.id(), seeds.get(registration.id()),
+					Stream.of(registration.player(), registration.partner())
+						.filter(Objects::nonNull)
+						.map(EventResultsResponse.Player::from)
+						.toList()))
+			.toList();
+		EventResultsResponse.Bracket bracket = null;
+		if (draw.getBracketSize() != null) {
+			List<EventResultsResponse.Slot> slots = new ArrayList<>();
+			for (BracketRow line : draw.getBracket()) {
+				slots.add(new EventResultsResponse.Slot(slots.size() + 1, line.registrationId(),
+						(line.qualifierPool() != null)
+								? new DrawResponse.Qualifier(line.qualifierPool(), line.qualifierRank()) : null,
+						line.bye()));
+			}
+			bracket = new EventResultsResponse.Bracket(draw.getBracketSize(), slots);
+		}
 		List<MatchResponse> matches = matchService.findAllByEvent(eventId);
+		boolean scheduleIsPublic = tournamentService.findScheduleState(tournament.id())
+			.status() == ScheduleStatus.PUBLISHED;
+		return new EventResultsResponse(eventId, draw.getPublishedAt(), entries, standings(draw, tournament, matches),
+				bracket, scheduleIsPublic ? matches : matches.stream().map(MatchResponse::withoutPlan).toList());
+	}
+
+	private Draw getPublicDraw(UUID eventId, TournamentResponse tournament) {
+		return repository.findById(eventId)
+			.filter((draw) -> draw.getStatus() == DrawStatus.PUBLISHED
+					&& tournament.publicVisibility().shows(tournament.startsAt(), clock.instant()))
+			.orElseThrow(() -> new NotFoundException("Draw", eventId));
+	}
+
+	private static List<PoolStandingResponse> standings(Draw draw, TournamentResponse tournament,
+			List<MatchResponse> matches) {
 		return draw.getPools()
 			.stream()
-			.map((pool) -> standing(draw, pool, matches, scoring))
+			.map((pool) -> standing(draw, pool, matches, tournament.scoring()))
 			.toList();
 	}
 

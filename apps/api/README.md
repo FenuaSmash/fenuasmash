@@ -89,6 +89,7 @@ Use the `organization` package as the template. For a new feature (for example, 
 - Creation endpoints return **201 Created** with a `Location` header.
 - Every error is returned as an RFC 9457 **Problem Details** response (`application/problem+json`), with `title`, `status`, `detail` and `instance`. Unexpected errors return a generic message and are logged server-side.
 - The score of a finished match is corrected with `POST /api/matches/{id}/score-corrections`, which keeps the author, the date and the values before and after. A corrected match is never reopened: it is corrected again.
+- Public pages read an event with `GET /api/events/{id}/results`: names and clubs only, once the draw is published and `publicVisibility` allows it.
 - The API contract is defined in [`contracts/`](../../contracts/README.md). Update it before changing an endpoint.
 
 ### Configuration
