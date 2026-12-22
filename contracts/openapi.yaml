@@ -59,6 +59,7 @@ tags:
   - name: Courts
   - name: Matches
   - name: Scores
+  - name: Live
   - name: Tablets
   - name: Clubs
   - name: Players
@@ -586,6 +587,43 @@ paths:
                 type: array
                 items: { $ref: '#/components/schemas/CourtAssignment' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  # ---------------------------------------------------------------- Live (WebSocket)
+  /ws/tournaments/{tournamentId}:
+    servers:
+      - url: /
+        description: At the root, not under `/api`
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Live]
+      operationId: watchTournament
+      security: []
+      summary: Follow the matches of a tournament live (WebSocket)
+      description: |
+        Opens a WebSocket (`ws://` or `wss://`), public like the matches themselves. The server
+        sends JSON text messages (`LiveMessage`); it ignores what clients send.
+
+        1. `SNAPSHOT`, as soon as the connection is open: every match of the tournament. It
+           replaces everything the client knew. It is also sent when matches are deleted.
+        2. `MATCHES_UPDATED`, after each change (point, status, court, sides, schedule): the
+           matches created or changed, complete. Replace them by `id`, or add them.
+        3. `HEARTBEAT`, every 20 seconds: nothing changed, the connection is alive.
+
+        Messages of a connection are in order: the last one received is the current state.
+
+        **Reconnection**: when the connection closes, or when nothing was received for 45
+        seconds, open a new one, waiting a little longer after each failure (1 s, 2 s, 4 s… up to
+        30 s, with some randomness). The first `SNAPSHOT` brings the client up to date: nothing
+        has to be asked again.
+      responses:
+        '101':
+          description: Switching to WebSocket; the messages then follow this schema
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LiveMessage' }
+        '404':
+          description: No such tournament; the WebSocket is not opened
 
   /matches/{matchId}:
     parameters:
@@ -2776,6 +2814,19 @@ components:
           type: integer
           minimum: 0
           description: The `stateVersion` of the match as read by the client
+
+    LiveMessage:
+      type: object
+      description: A message of the live WebSocket (`/ws/tournaments/{tournamentId}`)
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [SNAPSHOT, MATCHES_UPDATED, HEARTBEAT]
+        matches:
+          type: array
+          description: All the matches for `SNAPSHOT`, the changed ones for `MATCHES_UPDATED`; absent from `HEARTBEAT`
+          items: { $ref: '#/components/schemas/Match' }
 
     QueuedMatch:
       type: object

@@ -86,6 +86,11 @@ public class MatchService {
 		return matches.stream().map(MatchResponse::from).toList();
 	}
 
+	/** The matches with these identifiers, in no particular order; those deleted since are left out. */
+	public List<MatchResponse> findAllById(Set<UUID> ids) {
+		return repository.findAllById(ids).stream().map(MatchResponse::from).toList();
+	}
+
 	/** Calling order: planned start, then number; matches out of the schedule last. */
 	private static final Comparator<Match> SCHEDULE_ORDER = Comparator
 		.comparing(Match::getPlannedStartAt, Comparator.nullsLast(Comparator.naturalOrder()))
@@ -102,11 +107,13 @@ public class MatchService {
 	@Transactional
 	public void replacePlan(UUID tournamentId, Map<UUID, PlannedSlot> plan) {
 		checkTournamentExists(tournamentId);
-		for (Match match : repository.findAllByTournamentAndStatusIn(tournamentId, PLANNABLE)) {
+		List<Match> plannable = repository.findAllByTournamentAndStatusIn(tournamentId, PLANNABLE);
+		for (Match match : plannable) {
 			PlannedSlot slot = plan.get(match.getId());
 			match.planAt((slot != null) ? slot.startAt() : null, (slot != null) ? slot.courtId() : null);
 		}
 		repository.flush();
+		publishChange(tournamentId, plannable);
 	}
 
 	/**
@@ -144,9 +151,11 @@ public class MatchService {
 						"Match " + other.getId() + " is already at that place and has started");
 			}
 			other.planAt(match.getPlannedStartAt(), match.getPlannedCourtId());
+			publishChange(other);
 		}
 		match.planAt(start, courtId);
 		repository.flush();
+		publishChange(match);
 	}
 
 	public MatchResponse findById(UUID id) {
@@ -196,7 +205,9 @@ public class MatchService {
 		}
 		Match match = new Match(event.tournamentId(), eventId, request.round(), request.sideA(), request.sideB(),
 				Instant.now());
-		return MatchResponse.from(repository.saveAndFlush(match));
+		repository.saveAndFlush(match);
+		publishChange(match);
+		return MatchResponse.from(match);
 	}
 
 	/**
@@ -222,7 +233,9 @@ public class MatchService {
 			byPlace.put(planned.round() + ":" + planned.position(), match);
 			created.add(match);
 		}
-		return repository.saveAllAndFlush(created).stream().map(MatchResponse::from).toList();
+		repository.saveAllAndFlush(created);
+		publishChange(event.tournamentId(), created);
+		return created.stream().map(MatchResponse::from).toList();
 	}
 
 	/**
@@ -273,6 +286,7 @@ public class MatchService {
 		repository.lockTournament(match.getTournamentId());
 		checkCourtIsFree(match, court.id());
 		match.callTo(court.id(), Instant.now());
+		publishChange(match);
 		return MatchResponse.from(repository.saveAndFlush(match));
 	}
 
@@ -380,6 +394,7 @@ public class MatchService {
 	 * change. A pool match tells that its pool may be over, or no longer ({@link PoolMatchChanged}).
 	 */
 	void afterResultChange(Match match, UUID previousWinner, Instant now) {
+		publishChange(match);
 		followingMatch(match).ifPresent((nextMatch) -> moveWinnerOn(match, nextMatch, previousWinner, now));
 		if (match.getPool() != null) {
 			repository.flush();
@@ -404,7 +419,9 @@ public class MatchService {
 			match.numbered(number++);
 			created.add(match);
 		}
-		return repository.saveAllAndFlush(created).stream().map(MatchResponse::from).toList();
+		repository.saveAllAndFlush(created);
+		publishChange(event.tournamentId(), created);
+		return created.stream().map(MatchResponse::from).toList();
 	}
 
 	/**
@@ -426,6 +443,7 @@ public class MatchService {
 		}
 		match.placeOn(side, registration, Instant.now());
 		repository.save(match);
+		publishChange(match);
 	}
 
 	private void moveWinnerOn(Match match, Match nextMatch, UUID previousWinner, Instant now) {
@@ -441,6 +459,19 @@ public class MatchService {
 		}
 		nextMatch.placeOn(side, winner, now);
 		repository.save(nextMatch);
+		publishChange(nextMatch);
+	}
+
+	private void publishChange(Match match) {
+		publishChange(match.getTournamentId(), List.of(match));
+	}
+
+	/** To call after every change of a match, so that live clients get it ({@link MatchesChanged}). */
+	private void publishChange(UUID tournamentId, List<Match> matches) {
+		if (!matches.isEmpty()) {
+			events.publishEvent(new MatchesChanged(tournamentId,
+					matches.stream().map(Match::getId).collect(Collectors.toUnmodifiableSet())));
+		}
 	}
 
 	/**
