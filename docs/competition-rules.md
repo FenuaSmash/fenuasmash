@@ -88,6 +88,32 @@ How a tie is played:
 3. The tie is played match by match, in the defined order.
 4. In relay with several games, teams can change their line-up between games.
 
+### Teams, Ties and Line-ups in the API
+
+The organizer sets the **team rules** of the tournament (`PUT /tournaments/{id}/team-rules`): team size, minimum number of women and men, the matches of a tie in playing order (e.g. `MS, MS, WS, MD, XD`, shown as MS1, MS2, WS1…), the maximum number of matches per player in a tie, the strength order, and the **line-up deadline** (30 minutes before the tie by default).
+
+A **team manager** (`TEAM_MANAGER` account, created by the admin) manages the teams the organizer gives them:
+
+1. They add their players to the team: a player plays for one team of the tournament, within the birth years of the event, up to the maximum size. The team shows the conditions it does not meet yet (size, women, men).
+2. For each tie, they enter their line-up before the deadline: who plays each match.
+3. The application checks the line-up and lists every rule it breaks at once:
+
+   | Rule | Example |
+   |---|---|
+   | Team conditions | At least 1 woman in the team |
+   | One player in singles, two in doubles | |
+   | Players of the team only | |
+   | Genders of the discipline | A woman cannot play men's singles; one man and one woman in mixed doubles |
+   | Matches per player | At most 2 matches per player in a tie |
+   | Forbidden combinations of the tournament | Not singles **and** mixed doubles |
+   | Strength order (optional) | Singles 1 has at least as many ranking points as singles 2 |
+
+4. The organizer validates the line-up, or rejects it with a reason; the manager then enters it again. A validated line-up is locked for the manager; the organizer can still fix it, even after the deadline.
+
+The line-up of the opponent stays hidden from a manager until the deadline, so that nobody adapts to it. The team rules are locked once a line-up was entered.
+
+**Matches of a tie**: once both line-ups are validated, the application creates the matches of the tie, one per match of the composition, between the two teams, with the players of each line-up. If the organizer then fixes a line-up, the players of the matches not started yet follow; a match already called or played keeps its players. Several matches of a tie are played at the same time, so a match waits only while one of **its players** is on another court. The result of the tie counts the matches won by each team (1 match = 1 point). Ties follow their own start time: their matches are not placed by the schedule.
+
 ## Events
 
 The organizer creates the events **before** opening registrations, so that each player registers directly in the right one. An event is a discipline and a category.
@@ -182,7 +208,18 @@ A player can only register in an event that exists:
 2. For doubles, they choose their partner from the list of eligible players; singles have no partner.
 3. They confirm, and the application checks the rules below.
 
-In the MVP, the organizer enters or imports registrations. Players registering themselves from their account is phase 3 ("Online registrations").
+In the MVP, the organizer enters or imports registrations.
+
+### Online Registrations
+
+The online form replaces the Google Form (`POST /events/{eventId}/registration-requests`): anyone sends it, without an account, for a player (and a partner in doubles) or, in a team tournament, for a team. Nothing is registered until the organizer accepts it.
+
+1. On sending, what can be checked without a profile is checked at once: gender of the discipline, birth years of the event, draw not published, and no other pending request for the same player (name and birth date) or team. At most 20 forms per hour come from one connection.
+2. The organizer sees the pending requests of the tournament. For each player, the application shows the existing profile with the same name (case and accent insensitive) and birth date, if there is exactly one.
+3. The organizer **accepts** the request: each player gets the profile the organizer picks, else that existing profile, else a new one; then the registration is created with every rule above (maximum entries, already registered, forbidden combinations…). A team request creates the team. If a rule fails, nothing is kept and the request stays pending.
+4. Or the organizer **rejects** it with a reason, kept with the request (no email is sent yet: the organizer answers at the address of the form).
+
+Player accounts (registering from one's own account) remain for later.
 
 | Checked rule | Example |
 |---|---|
@@ -405,8 +442,10 @@ The full definition of each entity is in [`contracts/openapi.yaml`](../contracts
 | `Club` | Name, city, address, contact, logo | A player's club |
 | `Player` | Name, gender, birth date, club, license, rankings (singles, doubles, mixed), contact | A player profile; the age category is computed |
 | `Registration` | Event, player, partner, status | A player (or pair) entered in an event |
-| `Team`, `TeamMember` (phase 2) | Tournament, name; team, player | Team competitions |
-| `TieLineup` (phase 2) | Tie, team, game, slot → players | A team's line-up for a tie |
+| `TeamRules` (phase 2) | Team size and conditions, tie composition, line-up rules and deadline | Rules of a team tournament |
+| `Team`, `TeamMember` (phase 2) | Event, name, club, manager; team, player | Team competitions |
+| `Tie` (phase 2) | Event, two teams, start time | A tie between two teams |
+| `TieLineup` (phase 2) | Tie, team, status, slot → players | A team's line-up for a tie |
 
 ## Scope
 
@@ -426,7 +465,7 @@ The model plans for everything, but the MVP (December 20) only implements indivi
 
 ## Open Questions
 
-- **Club manager**: is it a new role (seeing and registering the players of their club)?
+- **Club manager**: is it a new role (seeing and registering the players of their club)? Team managers already have their own role (`TEAM_MANAGER`).
 - **Waiting list**: when an event is full, is the registration rejected, or is the player put on a waiting list?
 - **Events per player**: is there a limit (e.g. 2 events maximum per player)?
 - **Relay**: do the cap and the 2-point lead apply at each step, or only to the final score?

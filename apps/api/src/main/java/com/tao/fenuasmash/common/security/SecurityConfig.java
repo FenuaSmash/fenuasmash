@@ -53,9 +53,12 @@ class SecurityConfig {
 				// Live matches: public, like reading them
 				.requestMatchers(HttpMethod.GET, "/ws/tournaments/*")
 				.permitAll()
+				// The online registration form: no account, limited per client IP
+				.requestMatchers(HttpMethod.POST, "/api/events/*/registration-requests")
+				.permitAll()
 				// Accounts only: a tablet has no account
 				.requestMatchers(HttpMethod.GET, "/api/auth/me")
-				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB", "PLAYER")
+				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB", "PLAYER", "TEAM_MANAGER")
 				.requestMatchers(HttpMethod.GET, "/api/tablets/me", "/api/tablets/me/match")
 				.hasRole(TabletPrincipal.ROLE)
 				// The service checks that a tablet only acts on the match of its court
@@ -76,17 +79,33 @@ class SecurityConfig {
 				// Who corrected a score, and why, is for organizers and the admin only
 				.requestMatchers("/api/matches/*/score-corrections")
 				.hasAnyRole("ADMIN", "ORGANIZER")
+				// Online registrations hold birth dates and emails: organizers only
+				.requestMatchers("/api/tournaments/*/registration-requests", "/api/registration-requests/**")
+				.hasAnyRole("ADMIN", "ORGANIZER")
 				// Player records hold birth dates and contact details: only organizers, the admin and clubs read them
 				.requestMatchers(HttpMethod.GET, "/api/players", "/api/players/**", "/api/registrations/**",
 						"/api/tournaments/*/registrations", "/api/tournaments/*/registrations/**",
 						"/api/events/*/registrations", "/api/events/*/eligible-players", "/api/events/*/draw")
 				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB")
+				// Team managers act on their own teams only: the services check which ones
+				.requestMatchers(HttpMethod.GET, "/api/teams/mine")
+				.hasRole("TEAM_MANAGER")
+				// Player names: not public, but the umpire tablet shows who plays
+				.requestMatchers(HttpMethod.GET, "/api/ties/*/matches")
+				.hasAnyRole("ADMIN", "ORGANIZER", "CLUB", "TEAM_MANAGER", TabletPrincipal.ROLE)
+				.requestMatchers(HttpMethod.GET, "/api/ties/*/lineups/*")
+				.hasAnyRole("ADMIN", "ORGANIZER", "TEAM_MANAGER")
+				.requestMatchers(HttpMethod.PUT, "/api/ties/*/lineups/*")
+				.hasAnyRole("ADMIN", "ORGANIZER", "TEAM_MANAGER")
+				.requestMatchers("/api/teams/*/members", "/api/teams/*/members/*")
+				.hasAnyRole("ADMIN", "ORGANIZER", "TEAM_MANAGER")
 				// Tournaments, events, courts, clubs and organizations are public to read
 				.requestMatchers(HttpMethod.GET, "/api/**")
 				.permitAll()
 				.requestMatchers("/api/tournaments", "/api/tournaments/**", "/api/events/**", "/api/courts/**",
 						"/api/matches/**",
-						"/api/clubs", "/api/clubs/**", "/api/players", "/api/players/**", "/api/registrations/**")
+						"/api/clubs", "/api/clubs/**", "/api/players", "/api/players/**", "/api/registrations/**",
+						"/api/teams/**", "/api/ties/**")
 				.hasAnyRole("ADMIN", "ORGANIZER")
 				// Anything not listed above is closed by default
 				.anyRequest()

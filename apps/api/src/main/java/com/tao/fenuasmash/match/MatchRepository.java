@@ -41,10 +41,7 @@ interface MatchRepository extends JpaRepository<Match, UUID> {
 	@Query("SELECT m FROM Match m WHERE m.courtId = :courtId AND m.status IN :onCourt")
 	Optional<Match> findOnCourt(UUID courtId, Collection<MatchStatus> onCourt);
 
-	/** Whether a match other than {@code matchId} has one of these sides on a court. */
-	@Query("SELECT COUNT(m) > 0 FROM Match m WHERE m.tournamentId = :tournamentId AND m.status IN :onCourt "
-			+ "AND m.id <> :matchId AND (m.sideA IN :sides OR m.sideB IN :sides)")
-	boolean anySideOnCourt(UUID tournamentId, UUID matchId, Collection<UUID> sides, Collection<MatchStatus> onCourt);
+	List<Match> findAllByTieIdOrderByTieSlot(UUID tieId);
 
 	/**
 	 * Locks the tournament row until the end of the transaction, so that the

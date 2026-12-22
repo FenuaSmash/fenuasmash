@@ -37,11 +37,12 @@ info:
 
     | Role | Can |
     |---|---|
-    | (public) | Read organizations, tournaments, events, courts, matches and clubs |
+    | (public) | Read organizations, tournaments, events, courts, matches and clubs; send the online registration form |
     | `ADMIN` | Create accounts and organizations |
     | `ORGANIZER` | Manage tournaments, events, courts, matches, clubs, players and registrations |
     | `CLUB` | Read players and registrations (planned: only the players of its club) |
     | `PLAYER` | Planned with online registration (phase 3) |
+    | `TEAM_MANAGER` | Manage the players of its teams and enter their line-ups (team competitions) |
     | `TABLET` | A paired umpire tablet: reads its court, moves the match on it and sends its score |
 
 servers:
@@ -67,6 +68,7 @@ tags:
   - name: Import
   - name: Draws
   - name: Schedule
+  - name: Teams
   - name: Scores
 
 paths:
@@ -123,8 +125,8 @@ paths:
       x-roles: [ADMIN]
       summary: Create an account
       description: |
-        Only `ORGANIZER` accounts can be created for now (`INVALID_ROLE` otherwise): club
-        accounts come with clubs, as each one is linked to its club, and player accounts with
+        Only `ORGANIZER` and `TEAM_MANAGER` accounts can be created for now (`INVALID_ROLE`
+        otherwise): club accounts come with clubs, as each one is linked to its club, and player accounts with
         online registration. The first admin is created when the API starts.
       requestBody:
         required: true
@@ -1872,6 +1874,630 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  # ---------------------------------------------------------------- Teams (phase 2)
+  /tournaments/{tournamentId}/team-rules:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Teams]
+      operationId: getTeamRules
+      security: []
+      summary: Get the team rules of a team tournament
+      responses:
+        '200':
+          description: The team rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRules' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # TOURNAMENT_NOT_FOUND, TEAM_RULES_NOT_FOUND (not set yet)
+    put:
+      tags: [Teams]
+      operationId: saveTeamRules
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Set the team rules (team size and conditions, matches of a tie, line-up rules)
+      description: Locked once a line-up was entered, since it would no longer match the ties.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamRulesRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRules' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (minPlayers > maxPlayers, a slot outside the disciplines of the tournament)
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NOT_A_TEAM_COMPETITION, TEAM_RULES_LOCKED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /events/{eventId}/teams:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Teams]
+      operationId: listTeams
+      security: []
+      summary: List the teams of an event, by name
+      description: '`players` is only filled for organizers, clubs and the manager of the team.'
+      responses:
+        '200':
+          description: The teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Team' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Teams]
+      operationId: createTeam
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Create a team in an event of a team tournament
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED, INVALID_CLUB, INVALID_TEAM_MANAGER (not a TEAM_MANAGER account)
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NOT_A_TEAM_COMPETITION, TEAM_NAME_ALREADY_USED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teams/mine:
+    get:
+      tags: [Teams]
+      operationId: listMyTeams
+      x-roles: [TEAM_MANAGER]
+      summary: The teams of the signed-in team manager
+      responses:
+        '200':
+          description: The teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Team' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teams/{teamId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [Teams]
+      operationId: getTeam
+      security: []
+      summary: Get a team
+      description: '`players` is only filled for organizers, clubs and the manager of the team.'
+      responses:
+        '200':
+          description: The team
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Teams]
+      operationId: updateTeam
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Rename a team, change its club or its manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TEAM_NAME_ALREADY_USED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Teams]
+      operationId: deleteTeam
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Delete a team that plays no tie
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TEAM_IN_TIE
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teams/{teamId}/members:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: addTeamMember
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      summary: Add a player to a team
+      description: |
+        A team manager only on its own teams. A player plays for one team of the tournament,
+        within the birth years of the event; the team cannot exceed `maxPlayers`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId]
+              properties:
+                playerId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The team, with its players
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # INVALID_PLAYER
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # PLAYER_IN_ANOTHER_TEAM, PLAYER_NOT_ELIGIBLE (birth year), TEAM_FULL
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # NOT_TEAM_MANAGER (the team of another manager)
+
+  /teams/{teamId}/members/{playerId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    delete:
+      tags: [Teams]
+      operationId: removeTeamMember
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      summary: Remove a player from a team
+      responses:
+        '200':
+          description: The team, with its players
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # TEAM_NOT_FOUND, TEAM MEMBER_NOT_FOUND
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # PLAYER_IN_VALIDATED_LINEUP
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # NOT_TEAM_MANAGER
+
+  /events/{eventId}/ties:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Teams]
+      operationId: listTies
+      security: []
+      summary: List the ties of a team event, by start time
+      responses:
+        '200':
+          description: The ties
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Tie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Teams]
+      operationId: createTie
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Create a tie between two teams of the event
+      description: The team rules must be set first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTieRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # SAME_TEAM, INVALID_TEAM (unknown, or in another event)
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # EVENT_NOT_FOUND, TEAM_RULES_NOT_FOUND
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NOT_A_TEAM_COMPETITION
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    get:
+      tags: [Teams]
+      operationId: getTie
+      security: []
+      summary: Get a tie
+      responses:
+        '200':
+          description: The tie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Teams]
+      operationId: rescheduleTie
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Move a tie to another time (its line-up deadline moves with it)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [startsAt]
+              properties:
+                startsAt: { type: string, format: date-time }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Teams]
+      operationId: deleteTie
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Delete a tie, its line-ups and its matches
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_STARTED (a match of the tie is on a court or over)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/matches:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    get:
+      tags: [Teams]
+      operationId: listTieMatches
+      x-roles: [ADMIN, ORGANIZER, CLUB, TEAM_MANAGER, TABLET]
+      summary: The matches of a tie, in playing order, with the names of their players
+      description: |
+        Created when both line-ups are validated: one match per slot, side A = team A. Player
+        names are not public; the umpire tablet reads them to show who plays.
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TieMatch' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/lineups/{teamId}:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [Teams]
+      operationId: getLineup
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      summary: Get the line-up of a team for a tie
+      description: |
+        The manager of the team sees it at once; the manager of the other team only after the
+        line-up deadline, so that nobody adapts to the line-up of the opponent.
+      responses:
+        '200':
+          description: The line-up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # TIE_NOT_FOUND, TEAM_NOT_FOUND (not a team of the tie), LINEUP_NOT_FOUND (not entered yet)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # LINEUP_HIDDEN
+    put:
+      tags: [Teams]
+      operationId: saveLineup
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      summary: Enter the line-up of a team for a tie
+      description: |
+        Checked against the team rules: every match of the tie gets one player in singles and
+        two in doubles, players of the team only, genders of the discipline, at most
+        `maxMatchesPerPlayer` matches per player, the forbidden combinations of the tournament,
+        and the strength order when the rules ask for it. The team itself must meet its
+        conditions (size, women, men). The line-up then waits for the organizer (`SUBMITTED`).
+
+        A team manager enters it before `lineupDeadline` and not once it is `VALIDATED`; the
+        organizer may still fix it afterwards.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LineupRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400':
+          description: |
+            `VALIDATION_FAILED`, `DUPLICATE_SLOT`, or `INVALID_LINEUP` with every rule broken in
+            `issues` (see `LineupIssue`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LineupProblem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUP_DEADLINE_PASSED, LINEUP_ALREADY_VALIDATED (team managers only)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # NOT_TEAM_MANAGER
+
+  /ties/{tieId}/lineups/{teamId}/validate:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: validateLineup
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Validate a submitted line-up
+      description: |
+        The line-up is checked again, since the team may have changed since. Once both
+        line-ups of the tie are validated, their players are placed in the matches of the tie
+        (see `GET /ties/{tieId}/matches`): the matches are created the first time, and a later
+        validation moves the players of the matches not started yet.
+      responses:
+        '200':
+          description: Validated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400':
+          description: '`INVALID_LINEUP`, with `issues`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LineupProblem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUP_NOT_SUBMITTED, MATCH_ALREADY_STARTED (its players would change)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/lineups/{teamId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: rejectLineup
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Reject a submitted line-up, with a reason for the team manager
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUP_NOT_SUBMITTED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  # ---------------------------------------------------------------- Online registrations
+  /events/{eventId}/registration-requests:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    post:
+      tags: [Registrations]
+      operationId: submitRegistrationRequest
+      security: []
+      summary: Send the online registration form of an event (no account needed)
+      description: |
+        A player (and a partner in doubles), or a team in a team tournament, asks to enter the
+        event. Nothing is registered until the organizer accepts it. What can be checked
+        without a profile is checked at once: gender of the discipline, birth years, draw not
+        published, no other pending request for the same player (name and birth date) or team.
+        At most 20 forms per hour from one connection (`429 TOO_MANY_REGISTRATION_REQUESTS`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RegistrationRequestForm' }
+      responses:
+        '201':
+          description: Recorded, waiting for the organizer
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (player or team missing, partner in singles), INVALID_CLUB,
+          # PLAYER_NOT_ELIGIBLE, PARTNER_NOT_ELIGIBLE
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # DRAW_PUBLISHED, REQUEST_ALREADY_PENDING
+        '429':
+          description: '`TOO_MANY_REGISTRATION_REQUESTS`, with a `Retry-After` header'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/ProblemDetail' }
+
+  /tournaments/{tournamentId}/registration-requests:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Registrations]
+      operationId: listRegistrationRequests
+      x-roles: [ADMIN, ORGANIZER]
+      summary: The online registrations of a tournament, oldest first
+      parameters:
+        - name: status
+          in: query
+          description: Only this status; all of them without it
+          schema: { $ref: '#/components/schemas/RegistrationRequestStatus' }
+      responses:
+        '200':
+          description: The requests
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/RegistrationRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /registration-requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      tags: [Registrations]
+      operationId: getRegistrationRequest
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Get an online registration
+      responses:
+        '200':
+          description: The request
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /registration-requests/{requestId}/accept:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Registrations]
+      operationId: acceptRegistrationRequest
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Accept a pending online registration
+      description: |
+        A team is created in the event. For players, each one gets the profile picked by the
+        organizer (`playerId`, `partnerId`), else the profile with the same name and birth date
+        (`existingPlayerId`), else a new profile. The registration is then created with every
+        rule of a registration; when a rule fails, nothing is kept and the request stays pending.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AcceptRegistrationRequest' }
+      responses:
+        '200':
+          description: Accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (namesakes: pick playerId or partnerId), INVALID_PLAYER, and the
+          # codes of POST /events/{eventId}/registrations
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # REQUEST_ALREADY_REVIEWED, EVENT_FULL, ALREADY_REGISTERED, DRAW_PUBLISHED, TEAM_NAME_ALREADY_USED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /registration-requests/{requestId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    post:
+      tags: [Registrations]
+      operationId: rejectRegistrationRequest
+      x-roles: [ADMIN, ORGANIZER]
+      summary: Reject a pending online registration, with a reason
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/RegistrationRequest' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # REQUEST_ALREADY_REVIEWED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1919,6 +2545,21 @@ components:
       schema: { type: string, format: uuid }
     PlayerId:
       name: playerId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TieId:
+      name: tieId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -2151,7 +2792,7 @@ components:
     # ------------------------------------------------------------ Auth and accounts
     UserRole:
       type: string
-      enum: [ADMIN, ORGANIZER, CLUB, PLAYER]
+      enum: [ADMIN, ORGANIZER, CLUB, PLAYER, TEAM_MANAGER]
 
     LoginRequest:
       type: object
@@ -2658,6 +3299,21 @@ components:
           type: [string, 'null']
           format: uuid
           description: Court in the schedule (the real court is `courtId`)
+        tieId:
+          type: [string, 'null']
+          format: uuid
+          description: The tie of a team match; its `sideA` and `sideB` are then the two teams
+        tieSlot:
+          type: [integer, 'null']
+          minimum: 1
+          description: The match of the tie composition it plays (see `TieSlot`)
+        playersA:
+          type: [array, 'null']
+          description: In a tie, the players of team A for this match (from the validated line-up); null otherwise
+          items: { type: string, format: uuid }
+        playersB:
+          type: [array, 'null']
+          items: { type: string, format: uuid }
 
     CreateMatchRequest:
       type: object
@@ -3757,3 +4413,306 @@ components:
       properties:
         stage: { $ref: '#/components/schemas/ScheduleStage' }
         at: { type: string, format: date-time }
+
+    # ------------------------------------------------------------ Teams (phase 2)
+    TeamRulesRequest:
+      type: object
+      required: [minPlayers, maxPlayers, slots]
+      properties:
+        minPlayers: { type: integer, minimum: 1, maximum: 30 }
+        maxPlayers: { type: integer, minimum: 1, maximum: 30 }
+        minWomen: { type: [integer, 'null'], minimum: 0, maximum: 30, description: Default 0 }
+        minMen: { type: [integer, 'null'], minimum: 0, maximum: 30, description: Default 0 }
+        slots:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: The disciplines of the matches of a tie, in playing order (disciplines of the tournament)
+          items: { $ref: '#/components/schemas/Discipline' }
+        maxMatchesPerPlayer: { type: [integer, 'null'], minimum: 1, maximum: 20, description: null = no limit }
+        strengthOrder:
+          type: [boolean, 'null']
+          description: Singles 1 must be stronger on paper than singles 2, and so on (ranking points). Default false
+        lineupDeadlineMinutes:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 10080
+          description: How long before a tie its line-ups must be entered. Default 30
+
+    TeamRules:
+      type: object
+      required: [tournamentId, minPlayers, maxPlayers, minWomen, minMen, slots, maxMatchesPerPlayer, strengthOrder,
+        lineupDeadlineMinutes]
+      properties:
+        tournamentId: { type: string, format: uuid }
+        minPlayers: { type: integer }
+        maxPlayers: { type: integer }
+        minWomen: { type: integer }
+        minMen: { type: integer }
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/TieSlot' }
+        maxMatchesPerPlayer: { type: [integer, 'null'] }
+        strengthOrder: { type: boolean }
+        lineupDeadlineMinutes: { type: integer }
+
+    TieSlot:
+      type: object
+      required: [slot, discipline, label]
+      properties:
+        slot: { type: integer, minimum: 1, description: Playing order in the tie }
+        discipline: { $ref: '#/components/schemas/Discipline' }
+        label: { type: string, description: 'Discipline and number within it: MS1, MS2, WS1', example: MS2 }
+
+    TeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        clubId: { type: [string, 'null'], format: uuid }
+        managerAccountId: { type: [string, 'null'], format: uuid, description: A TEAM_MANAGER account }
+
+    Team:
+      type: object
+      required: [id, tournamentId, eventId, name, clubId, clubName, managerAccountId, playerCount, issues, players,
+        createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        name: { type: string }
+        clubId: { type: [string, 'null'], format: uuid }
+        clubName: { type: [string, 'null'] }
+        managerAccountId: { type: [string, 'null'], format: uuid }
+        playerCount: { type: integer }
+        issues:
+          type: array
+          description: 'Team conditions not met yet: TEAM_SIZE, NOT_ENOUGH_WOMEN, NOT_ENOUGH_MEN. A line-up needs none'
+          items: { $ref: '#/components/schemas/LineupIssue' }
+        players:
+          type: [array, 'null']
+          description: By name; only for organizers, clubs and the manager of the team, null otherwise
+          items: { $ref: '#/components/schemas/PlayerSummary' }
+        createdAt: { type: string, format: date-time }
+
+    CreateTieRequest:
+      type: object
+      required: [teamAId, teamBId, startsAt]
+      properties:
+        teamAId: { type: string, format: uuid }
+        teamBId: { type: string, format: uuid }
+        startsAt: { type: string, format: date-time }
+
+    TeamRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+
+    LineupStatus:
+      type: string
+      description: |
+        SUBMITTED: entered, waiting for the organizer. VALIDATED: accepted, locked for the team
+        manager. REJECTED: refused with a reason, to enter again.
+      enum: [SUBMITTED, VALIDATED, REJECTED]
+
+    Tie:
+      type: object
+      required: [id, tournamentId, eventId, teamA, teamB, startsAt, lineupDeadline, lineupA, lineupB, matchCount,
+        pointsA, pointsB, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        teamA: { $ref: '#/components/schemas/TeamRef' }
+        teamB: { $ref: '#/components/schemas/TeamRef' }
+        startsAt: { type: string, format: date-time }
+        lineupDeadline: { type: string, format: date-time, description: startsAt − lineupDeadlineMinutes }
+        lineupA:
+          oneOf:
+            - { $ref: '#/components/schemas/LineupStatus' }
+            - { type: 'null' }
+          description: null = not entered yet
+        lineupB:
+          oneOf:
+            - { $ref: '#/components/schemas/LineupStatus' }
+            - { type: 'null' }
+        matchCount: { type: integer, description: Created once both line-ups are validated }
+        pointsA: { type: integer, description: 'Matches won by team A: 1 match won = 1 point' }
+        pointsB: { type: integer }
+        createdAt: { type: string, format: date-time }
+
+    LineupRequest:
+      type: object
+      required: [slots]
+      properties:
+        slots:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [slot, playerIds]
+            properties:
+              slot: { type: integer, minimum: 1 }
+              playerIds:
+                type: array
+                minItems: 1
+                maxItems: 2
+                description: One player in singles, two in doubles
+                items: { type: string, format: uuid }
+
+    Lineup:
+      type: object
+      required: [tieId, teamId, status, slots, submittedAt, reviewedAt, rejectionReason]
+      properties:
+        tieId: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/LineupStatus' }
+        slots:
+          type: array
+          description: Every match of the tie, in playing order
+          items:
+            allOf:
+              - $ref: '#/components/schemas/TieSlot'
+              - type: object
+                required: [players]
+                properties:
+                  players:
+                    type: array
+                    items: { $ref: '#/components/schemas/LineupPlayer' }
+        submittedAt: { type: string, format: date-time }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        rejectionReason: { type: [string, 'null'] }
+
+    LineupPlayer:
+      type: object
+      required: [id, firstName, lastName, gender]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        gender: { $ref: '#/components/schemas/Gender' }
+
+    LineupIssue:
+      type: object
+      required: [code, slot, playerId, message]
+      properties:
+        code:
+          type: string
+          description: |
+            TEAM_SIZE, NOT_ENOUGH_WOMEN, NOT_ENOUGH_MEN (the team), UNKNOWN_SLOT,
+            WRONG_PLAYER_COUNT, PLAYER_TWICE_IN_MATCH, PLAYER_NOT_IN_TEAM, WRONG_GENDER,
+            TOO_MANY_MATCHES, FORBIDDEN_COMBINATION, STRENGTH_ORDER
+        slot: { type: [integer, 'null'], description: The match concerned }
+        playerId: { type: [string, 'null'], format: uuid, description: The player concerned }
+        message: { type: string }
+
+    TieMatch:
+      type: object
+      required: [slot, discipline, label, match, playersA, playersB]
+      properties:
+        slot: { type: integer }
+        discipline: { $ref: '#/components/schemas/Discipline' }
+        label: { type: string, example: MS1 }
+        match: { $ref: '#/components/schemas/Match' }
+        playersA:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+        playersB:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+
+    LineupProblem:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          properties:
+            issues:
+              type: array
+              items: { $ref: '#/components/schemas/LineupIssue' }
+
+    # ------------------------------------------------------------ Online registrations
+    RegistrationRequestStatus:
+      type: string
+      description: 'PENDING: waiting for the organizer. ACCEPTED: registered (or team created). REJECTED: refused'
+      enum: [PENDING, ACCEPTED, REJECTED]
+
+    RegistrationRequestKind:
+      type: string
+      description: 'PLAYER: singles, or doubles looking for a partner. PAIR: a doubles pair. TEAM: a team'
+      enum: [PLAYER, PAIR, TEAM]
+
+    RequestedPlayerForm:
+      type: object
+      required: [firstName, lastName, gender, birthDate, clubId]
+      properties:
+        firstName: { type: string, minLength: 1, maxLength: 100 }
+        lastName: { type: string, minLength: 1, maxLength: 100 }
+        gender: { $ref: '#/components/schemas/Gender' }
+        birthDate: { type: string, format: date }
+        clubId: { type: string, format: uuid, description: A club of GET /clubs }
+
+    RegistrationRequestForm:
+      type: object
+      required: [email]
+      description: '`player` (and `partner` in doubles) in an individual tournament, `team` in a team tournament'
+      properties:
+        email: { type: string, format: email, maxLength: 254, description: Where the organizer answers }
+        phone: { type: [string, 'null'], maxLength: 30 }
+        player: { $ref: '#/components/schemas/RequestedPlayerForm' }
+        partner: { $ref: '#/components/schemas/RequestedPlayerForm' }
+        team:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 100 }
+            clubId: { type: [string, 'null'], format: uuid }
+
+    RequestedPlayer:
+      allOf:
+        - $ref: '#/components/schemas/RequestedPlayerForm'
+        - type: object
+          required: [existingPlayerId]
+          properties:
+            existingPlayerId:
+              type: [string, 'null']
+              format: uuid
+              description: |
+                The profile with the same name (case and accent insensitive) and birth date, used
+                when the request is accepted; null when none (a profile is created) or several
+                (the organizer picks one)
+
+    RegistrationRequest:
+      type: object
+      required: [id, tournamentId, eventId, kind, status, email, player, partner, phone, teamName, teamClubId,
+        submittedAt, reviewedAt, rejectionReason, registrationId, teamId]
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        kind: { $ref: '#/components/schemas/RegistrationRequestKind' }
+        status: { $ref: '#/components/schemas/RegistrationRequestStatus' }
+        email: { type: string }
+        player:
+          oneOf:
+            - { $ref: '#/components/schemas/RequestedPlayer' }
+            - { type: 'null' }
+        partner:
+          oneOf:
+            - { $ref: '#/components/schemas/RequestedPlayer' }
+            - { type: 'null' }
+        phone: { type: [string, 'null'] }
+        teamName: { type: [string, 'null'] }
+        teamClubId: { type: [string, 'null'], format: uuid }
+        submittedAt: { type: string, format: date-time }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        rejectionReason: { type: [string, 'null'] }
+        registrationId: { type: [string, 'null'], format: uuid, description: Created when accepted (players) }
+        teamId: { type: [string, 'null'], format: uuid, description: Created when accepted (teams) }
+
+    AcceptRegistrationRequest:
+      type: object
+      properties:
+        playerId: { type: [string, 'null'], format: uuid, description: The existing profile of the player }
+        partnerId: { type: [string, 'null'], format: uuid, description: The existing profile of the partner }

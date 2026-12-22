@@ -15,6 +15,9 @@ public enum UserRole {
 	CLUB,
 
 	/** Player: reads its own record and updates its contact details. */
-	PLAYER
+	PLAYER,
+
+	/** Team manager: manages the players of its teams and enters their line-ups. */
+	TEAM_MANAGER
 
 }

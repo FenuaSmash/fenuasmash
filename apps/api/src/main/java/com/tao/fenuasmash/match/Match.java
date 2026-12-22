@@ -3,14 +3,21 @@ package com.tao.fenuasmash.match;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.Embeddable;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 
@@ -134,6 +141,25 @@ class Match {
 	@Column(name = "updated_at", nullable = false)
 	private Instant updatedAt;
 
+	/** The tie this match belongs to; its sides are then the two teams. */
+	@Column(name = "tie_id", updatable = false)
+	private UUID tieId;
+
+	/** The match of the tie composition it plays: 1 for the first one. */
+	@Column(name = "tie_slot", updatable = false)
+	private Integer tieSlot;
+
+	/** In a tie, who plays for each team: side A first, then side B. */
+	@ElementCollection
+	@CollectionTable(name = "match_player", joinColumns = @JoinColumn(name = "match_id"))
+	@OrderColumn(name = "sort_order")
+	private List<SidePlayer> players = new ArrayList<>();
+
+	@Embeddable
+	record SidePlayer(@Enumerated(EnumType.STRING) @Column(name = "side", nullable = false) MatchSide side,
+			@Column(name = "player_id", nullable = false) UUID playerId) {
+	}
+
 	protected Match() {
 	}
 
@@ -182,6 +208,44 @@ class Match {
 		this.courtId = court;
 		this.status = MatchStatus.CALLED;
 		this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+	}
+
+	/** Makes this match the match {@code slot} of a tie, between two teams. */
+	void partOfTie(UUID tie, int slot) {
+		this.tieId = tie;
+		this.tieSlot = slot;
+	}
+
+	/** The players of each team for this match, from the validated line-ups. */
+	void playedBy(List<UUID> playersA, List<UUID> playersB, Instant now) {
+		players.clear();
+		playersA.forEach((player) -> players.add(new SidePlayer(MatchSide.A, player)));
+		playersB.forEach((player) -> players.add(new SidePlayer(MatchSide.B, player)));
+		this.updatedAt = now.truncatedTo(ChronoUnit.MICROS);
+	}
+
+	List<UUID> playersOf(MatchSide side) {
+		return players.stream().filter((player) -> player.side() == side).map(SidePlayer::playerId).toList();
+	}
+
+	/**
+	 * What cannot be on two courts at once: the players of a tie match (several matches of a
+	 * tie are played at the same time), the sides of any other match.
+	 */
+	Set<UUID> busy() {
+		Set<UUID> busy = new HashSet<>();
+		if (tieId != null) {
+			players.forEach((player) -> busy.add(player.playerId()));
+		}
+		else {
+			if (sideA != null) {
+				busy.add(sideA);
+			}
+			if (sideB != null) {
+				busy.add(sideB);
+			}
+		}
+		return busy;
 	}
 
 	void numbered(int number) {
@@ -355,6 +419,14 @@ class Match {
 
 	Instant getUpdatedAt() {
 		return updatedAt;
+	}
+
+	public UUID getTieId() {
+		return tieId;
+	}
+
+	public Integer getTieSlot() {
+		return tieSlot;
 	}
 
 }

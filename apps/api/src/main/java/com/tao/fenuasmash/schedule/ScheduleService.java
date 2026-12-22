@@ -163,8 +163,10 @@ public class ScheduleService {
 			}
 		}
 		List<CourtResponse> courts = courtService.findAllByTournament(tournamentId);
+		// The matches of a tie follow the start time of their tie, set by the organizer
 		List<PlanMatch> matches = matchService.findAllByTournament(tournamentId, Set.of())
 			.stream()
+			.filter((match) -> match.tieId() == null)
 			.map(ScheduleService::planMatch)
 			.toList();
 		List<EventSetting> saved = settings.findAllByTournamentIdOrderByPosition(tournamentId)

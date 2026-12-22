@@ -13,7 +13,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
@@ -168,15 +167,15 @@ public class MatchService {
 	 */
 	public List<QueuedMatchResponse> findQueue(UUID tournamentId) {
 		checkTournamentExists(tournamentId);
-		Set<UUID> sidesOnCourt = repository.findAllByTournamentAndStatusIn(tournamentId, MatchStatus.ON_COURT)
+		Set<UUID> busyOnCourt = repository.findAllByTournamentAndStatusIn(tournamentId, MatchStatus.ON_COURT)
 			.stream()
-			.flatMap(match -> Stream.of(match.getSideA(), match.getSideB()))
+			.flatMap(match -> match.busy().stream())
 			.collect(Collectors.toCollection(HashSet::new));
 		return repository.findAllByTournamentAndStatusIn(tournamentId, Set.of(MatchStatus.READY))
 			.stream()
 			.sorted(SCHEDULE_ORDER)
 			.map(match -> new QueuedMatchResponse(MatchResponse.from(match),
-					!sidesOnCourt.contains(match.getSideA()) && !sidesOnCourt.contains(match.getSideB())))
+					match.busy().stream().noneMatch(busyOnCourt::contains)))
 			.toList();
 	}
 
@@ -252,6 +251,56 @@ public class MatchService {
 		}
 		Match previous = byPlace.get((planned.round() - 1) + ":" + previousPosition);
 		return (previous != null) ? MatchSource.winnerOf(previous.getId()) : null;
+	}
+
+	/** The matches of a tie, in the order of the tie composition. */
+	public List<MatchResponse> findAllByTie(UUID tieId) {
+		return repository.findAllByTieIdOrderByTieSlot(tieId).stream().map(MatchResponse::from).toList();
+	}
+
+	/**
+	 * Places the players of the validated line-ups in the matches of a tie: creates the matches
+	 * (one per slot, side A = team A), or changes the players of those not started yet. A match
+	 * already started or over keeps its players.
+	 *
+	 * @throws ConflictException `MATCH_ALREADY_STARTED` when the players of such a match change
+	 */
+	@Transactional
+	public List<MatchResponse> placeTiePlayers(UUID tournamentId, UUID eventId, UUID tieId, UUID teamA, UUID teamB,
+			List<TieMatchPlayers> slots) {
+		Instant now = Instant.now();
+		Map<Integer, Match> existing = new HashMap<>();
+		repository.findAllByTieIdOrderByTieSlot(tieId).forEach((match) -> existing.put(match.getTieSlot(), match));
+		List<Match> changed = new ArrayList<>();
+		Integer number = null;
+		for (TieMatchPlayers slot : slots) {
+			Match match = existing.get(slot.slot());
+			if (match == null) {
+				number = (number != null) ? number : nextNumber(tournamentId);
+				match = new Match(tournamentId, eventId, null, teamA, teamB, now);
+				match.partOfTie(tieId, slot.slot());
+				match.numbered(number++);
+			}
+			else if (!PLANNABLE.contains(match.getStatus())) {
+				if (!match.playersOf(MatchSide.A).equals(slot.playersA())
+						|| !match.playersOf(MatchSide.B).equals(slot.playersB())) {
+					throw new ConflictException("MATCH_ALREADY_STARTED", "Match " + match.getNumber()
+							+ " of the tie has started: its players cannot change");
+				}
+				continue;
+			}
+			match.playedBy(slot.playersA(), slot.playersB(), now);
+			changed.add(match);
+		}
+		repository.saveAllAndFlush(changed);
+		return findAllByTie(tieId);
+	}
+
+	/** @throws ConflictException `TIE_STARTED` when a match of the tie is on a court or over */
+	public void checkTieNotStarted(UUID tieId) {
+		if (repository.findAllByTieIdOrderByTieSlot(tieId).stream().anyMatch((m) -> !PLANNABLE.contains(m.getStatus()))) {
+			throw new ConflictException("TIE_STARTED", "A match of tie " + tieId + " has started");
+		}
 	}
 
 	/** The next match number of the tournament, once it is locked against another publication. */
@@ -516,8 +565,12 @@ public class MatchService {
 			throw new ConflictException("COURT_OCCUPIED",
 					"Court " + courtId + " already has match " + onCourt.get().getId());
 		}
-		if (repository.anySideOnCourt(match.getTournamentId(), match.getId(),
-				List.of(match.getSideA(), match.getSideB()), MatchStatus.ON_COURT)) {
+		Set<UUID> busy = match.busy();
+		boolean busyElsewhere = repository.findAllByTournamentAndStatusIn(match.getTournamentId(), MatchStatus.ON_COURT)
+			.stream()
+			.filter(other -> !other.getId().equals(match.getId()))
+			.anyMatch(other -> other.busy().stream().anyMatch(busy::contains));
+		if (busyElsewhere) {
 			throw new ConflictException("SIDE_ON_ANOTHER_COURT",
 					"A side of match " + match.getId() + " is already on another court");
 		}
