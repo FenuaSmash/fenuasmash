@@ -18,8 +18,17 @@ Prerequisites: Docker Desktop (running). A local JDK 25 is only needed to run th
 |---|---|
 | Run the API in Docker | `make api` (from the repository root) → http://localhost:8081 |
 | Run the API natively | `make db`, then `./mvnw spring-boot:run` in `apps/api` → http://localhost:8080 |
+| Run the API with demo data | `make db`, then `./mvnw spring-boot:run -Dspring-boot.run.profiles=demo` in `apps/api` |
 | Run all tests | `./mvnw verify` in `apps/api` |
 | Health check | `GET /actuator/health` |
+
+### Demo Data
+
+The `demo` profile loads a demo tournament when the API starts: 6 clubs, 28 players, 3 events (men's and women's singles, mixed doubles) with published draws and schedule, 4 paired tablets, 12 matches played and 3 in progress. Log in to the web app as `organisateur@fenuasmash.local` / `demo-organisateur` (or `admin@fenuasmash.local` / `demo-admin-password`).
+
+- The data goes through the REST API, so it follows the same rules as real data.
+- Nothing is loaded when the demo tournament already exists. To start again from scratch: `make clean`, then `make db`.
+- Never in production: the API refuses to start with both the `demo` and `prod` profiles.
 
 Tests start their own PostgreSQL container with Testcontainers: no running database is required, only Docker.
 

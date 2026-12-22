@@ -1,0 +1,7 @@
+# Demo profile: loads a demo tournament at startup (DemoDataLoader). Never with the prod profile.
+# Run it with `./mvnw spring-boot:run -Dspring-boot.run.profiles=demo` (database started by `make db`).
+fenuasmash:
+  bootstrap:
+    admin:
+      email: admin@fenuasmash.local
+      password: demo-admin-password
