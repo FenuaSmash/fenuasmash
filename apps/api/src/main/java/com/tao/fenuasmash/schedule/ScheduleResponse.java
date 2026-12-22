@@ -1,6 +1,7 @@
 package com.tao.fenuasmash.schedule;
 
 import java.time.Instant;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -13,7 +14,12 @@ import com.tao.fenuasmash.tournament.ScheduleStatus;
  * @param events the events with matches, in schedule order
  */
 record ScheduleResponse(UUID tournamentId, ScheduleStatus status, List<Event> events, Instant generatedAt,
-		Instant publishedAt, Instant firstStartAt, Instant lastEndAt, List<ScheduleWarning> warnings) {
+		Instant publishedAt, Instant firstStartAt, Instant lastEndAt, List<ScheduleWarning> warnings,
+		PlayingHours playingHours) {
+
+	/** The daily playing hours; null when matches are placed at any time. */
+	record PlayingHours(LocalTime dayStart, LocalTime dayEnd, String timeZone) {
+	}
 
 	record Event(UUID eventId, int offsetSlots, Instant startAt, List<StageStart> stageStarts, int matchCount,
 			Instant firstStartAt, Instant lastEndAt) {

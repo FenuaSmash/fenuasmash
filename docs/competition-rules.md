@@ -409,6 +409,7 @@ The schedule gives the order of matches and their planned time, from the publish
    - the matches it depends on (its pool for a pool rank, the source match for a winner or loser) are planned to end at least the rest time before.
 3. Matches already on a court or over keep their place; their players are busy in the first slot.
 4. The end of an event slot is a target, not a limit: matches past it are placed anyway and reported.
+5. Playing hours (optional, e.g. 7:30 to 20:00 in Tahiti time): no match starts before the start of the day nor ends after its end; the rest goes to the next morning. Unlike the event slot, they are a limit.
 
 | Warning | Meaning |
 |---|---|
@@ -416,6 +417,7 @@ The schedule gives the order of matches and their planned time, from the publish
 | Outside slot | Some matches of the event start before or end after its slot |
 | Rest too short | A player of the match does not get the minimum rest |
 | Order | The match is placed before a match it depends on ends |
+| Outside hours | The match was moved before or after the playing hours |
 | Unscheduled | Matches to play have no planned time (e.g. a draw published after the computation) |
 
 **Event order, shifts and stages**: everything computed is a proposal the organizer can change; nothing is blocked, problems are only reported.
@@ -427,6 +429,11 @@ The schedule gives the order of matches and their planned time, from the publish
 The whole event moves when the schedule is computed again; these settings are kept for the next computations. Each event has its own colour in the grid.
 
 **Adjusting and publishing**: the organizer moves a match by picking it then a cell; if a match not started is there, they swap. Warnings are shown, not blocking. Publishing makes the times and call times public (see public visibility); computing again sets the schedule back to draft. On match day, the queue of the control desk follows the schedule order.
+
+**Running late (or ahead)**: on match day, the organizer computes the schedule again from now. The same rules apply, with:
+- no match before now (or a time the organizer gives, e.g. the end of the lunch break);
+- a match on a court holds it, and its players, until the average match length after its start (after now when called but not started);
+- matches over keep their place, and a published schedule stays published with the new times.
 
 **Advancement**: when a match ends, its winner (and loser, for the third place match) fills the matches that wait for it. When every match of a pool is over, the pool ranking (wins, then draw order until scores are recorded) fills the "1st / 2nd of pool" sides. A match whose two sides are known becomes ready.
 

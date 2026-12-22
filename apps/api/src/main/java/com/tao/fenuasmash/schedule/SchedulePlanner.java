@@ -2,6 +2,9 @@ package com.tao.fenuasmash.schedule;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -46,7 +49,22 @@ final class SchedulePlanner {
 	/** A match, as the schedule sees it. Sources are only set while their side is unknown. */
 	record PlanMatch(UUID id, UUID eventId, MatchStatus status, MatchPhase phase, Integer round, Integer number,
 			String pool, UUID sideA, UUID sideB, MatchSource sourceA, MatchSource sourceB, UUID courtId,
-			Instant plannedStartAt) {
+			Instant plannedStartAt, Instant startedAt) {
+
+		PlanMatch(UUID id, UUID eventId, MatchStatus status, MatchPhase phase, Integer round, Integer number,
+				String pool, UUID sideA, UUID sideB, MatchSource sourceA, MatchSource sourceB, UUID courtId,
+				Instant plannedStartAt) {
+			this(id, eventId, status, phase, round, number, pool, sideA, sideB, sourceA, sourceB, courtId,
+					plannedStartAt, null);
+		}
+
+	}
+
+	/**
+	 * The daily playing hours, in local time: no match starts before {@code dayStart} nor ends
+	 * after {@code dayEnd}.
+	 */
+	record PlayingHours(LocalTime dayStart, LocalTime dayEnd, ZoneId zone) {
 	}
 
 	/** An event and its planned slot, both ends optional. */
@@ -69,10 +87,22 @@ final class SchedulePlanner {
 	 * @param minimumRestMinutes rest of a player between two matches
 	 * @param players the players of each registration (one, or two for a pair)
 	 * @param settings the events in priority order, with their shifts
+	 * @param hours the daily playing hours; null: any time
+	 * @param notBefore when the tournament runs late, the schedule is computed again from now:
+	 * no match is placed before it, and the matches on a court end their expected length after
+	 * their start; null: from the start of the events
 	 */
 	record Input(Instant tournamentStart, int averageMatchMinutes, int minimumRestMinutes, List<PlanEvent> events,
 			List<PlanCourt> courts, Map<UUID, List<UUID>> players, List<PlanMatch> matches,
-			List<EventSetting> settings) {
+			List<EventSetting> settings, PlayingHours hours, Instant notBefore) {
+
+		Input(Instant tournamentStart, int averageMatchMinutes, int minimumRestMinutes, List<PlanEvent> events,
+				List<PlanCourt> courts, Map<UUID, List<UUID>> players, List<PlanMatch> matches,
+				List<EventSetting> settings) {
+			this(tournamentStart, averageMatchMinutes, minimumRestMinutes, events, courts, players, matches, settings,
+					null, null);
+		}
+
 	}
 
 	/** The place of every match to play that fits in the horizon of a week. */
@@ -108,6 +138,9 @@ final class SchedulePlanner {
 					}
 				}
 			}
+			if (input.notBefore() != null) {
+				time = Math.max(time, input.notBefore().toEpochMilli());
+			}
 			earliest.put(match.id(), time);
 		}
 		List<PlanMatch> remaining = new ArrayList<>(input.matches()
@@ -133,18 +166,30 @@ final class SchedulePlanner {
 			plannable.add(match.id());
 		}
 
-		long time = remaining.stream().mapToLong((match) -> slotStart.get(match.id())).min().orElseThrow();
+		long time = remaining.stream().mapToLong((match) -> earliest.get(match.id())).min().orElseThrow();
+		time = Math.min(time, remaining.stream().mapToLong((match) -> slotStart.get(match.id())).min().orElseThrow());
+		if (input.notBefore() != null) {
+			time = Math.max(time, input.notBefore().toEpochMilli());
+		}
+		time = withinHours(time, duration, input.hours());
 		long limit = time + HORIZON.toMillis();
 		long firstSlot = time;
+		// A court is free again at the next slot, or, computing again from now, once the match
+		// on it is expected to end
+		Map<UUID, Long> courtFree = new HashMap<>();
 		Set<UUID> occupied = new HashSet<>();
 		for (PlanMatch match : input.matches()) {
 			if (ONGOING.contains(match.status())) {
-				plannedEnd.put(match.id(), firstSlot);
+				long end = expectedEnd(match, firstSlot, duration, input.notBefore());
+				plannedEnd.put(match.id(), end);
 				for (String player : playersOf(match, input.players())) {
-					playerFree.put(player, firstSlot);
+					playerFree.put(player, end);
 				}
-				if (match.courtId() != null) {
+				if (match.courtId() != null && input.notBefore() == null) {
 					occupied.add(match.courtId());
+				}
+				else if (match.courtId() != null) {
+					courtFree.merge(match.courtId(), end, Math::max);
 				}
 			}
 		}
@@ -154,7 +199,8 @@ final class SchedulePlanner {
 			Set<String> busy = new HashSet<>();
 			int placedBefore = placements.size();
 			for (PlanCourt court : courts) {
-				if (time == firstSlot && occupied.contains(court.id())) {
+				if ((time == firstSlot && occupied.contains(court.id()))
+						|| courtFree.getOrDefault(court.id(), Long.MIN_VALUE) > time) {
 					continue;
 				}
 				PlanMatch chosen = null;
@@ -184,13 +230,60 @@ final class SchedulePlanner {
 			boolean running = starts.stream().anyMatch((start) -> start + duration > now);
 			long next = NEVER;
 			for (PlanMatch match : remaining) {
-				next = Math.min(next, readyAt(match, earliest, dependencies, plannable, plannedEnd, playerFree, rest,
-						input.players()));
+				long ready = readyAt(match, earliest, dependencies, plannable, plannedEnd, playerFree, rest,
+						input.players());
+				// A match ready now but without a free court waits for the next free court
+				next = Math.min(next, (ready > time || courtFree.isEmpty()) ? ready : NEVER);
+			}
+			for (long free : courtFree.values()) {
+				if (free > time) {
+					next = Math.min(next, free);
+				}
 			}
 			boolean idle = placements.size() == placedBefore && !running;
 			time = (idle && next != NEVER && next > time) ? next : time + duration;
+			time = withinHours(time, duration, input.hours());
 		}
 		return placements;
+	}
+
+	/**
+	 * When a match on a court is expected to end. Computing from the start of the events, it
+	 * frees its players at the first slot; computing again from now, it lasts the average
+	 * length from its start (from now when it has not started yet), and never ends before now.
+	 */
+	private static long expectedEnd(PlanMatch match, long firstSlot, long duration, Instant notBefore) {
+		if (notBefore == null) {
+			return firstSlot;
+		}
+		long now = notBefore.toEpochMilli();
+		long start = (match.status() == MatchStatus.IN_PROGRESS && match.startedAt() != null)
+				? match.startedAt().toEpochMilli() : now;
+		return Math.max(now, start + duration);
+	}
+
+	/**
+	 * The first moment from {@code time} where a whole match fits in the playing hours: the
+	 * same moment when it fits, else the start of the day (that day, or the next one).
+	 */
+	static long withinHours(long time, long duration, PlayingHours hours) {
+		if (hours == null) {
+			return time;
+		}
+		ZonedDateTime start = Instant.ofEpochMilli(time).atZone(hours.zone());
+		ZonedDateTime dayStart = start.toLocalDate().atTime(hours.dayStart()).atZone(hours.zone());
+		ZonedDateTime dayEnd = start.toLocalDate().atTime(hours.dayEnd()).atZone(hours.zone());
+		if (start.isBefore(dayStart)) {
+			return dayStart.toInstant().toEpochMilli();
+		}
+		if (time + duration > dayEnd.toInstant().toEpochMilli()) {
+			return dayStart.plusDays(1).toInstant().toEpochMilli();
+		}
+		return time;
+	}
+
+	static boolean isWithinHours(long start, long duration, PlayingHours hours) {
+		return hours == null || withinHours(start, duration, hours) == start;
 	}
 
 	/** The warnings of a schedule, from the planned places of the matches. */
@@ -247,6 +340,13 @@ final class SchedulePlanner {
 			if (late) {
 				warnings.add(ScheduleWarning.ofMatch("ORDER", match.id()));
 			}
+		}
+
+		if (input.hours() != null) {
+			planned.stream()
+				.filter((match) -> PLANNABLE.contains(match.status()))
+				.filter((match) -> !isWithinHours(startOf(match), duration, input.hours()))
+				.forEach((match) -> warnings.add(ScheduleWarning.ofMatch("OUTSIDE_HOURS", match.id())));
 		}
 
 		long unscheduled = input.matches()
