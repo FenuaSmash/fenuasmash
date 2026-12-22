@@ -24,6 +24,8 @@ make stack    # start database, API and web application
 
 Open http://localhost:8090. Stop everything with `make down`.
 
+Without `make`: `docker compose up -d --build` starts the same stack, `docker compose down` stops it.
+
 ## Documentation
 
 | Document | Content |

@@ -20,6 +20,12 @@ make stack    # build and start db, api and web
 
 The application is available at http://localhost:8090. The first build takes one to two minutes.
 
+Without `make`, plain Docker Compose starts the same stack:
+
+```bash
+docker compose up -d --build
+```
+
 ```bash
 make down     # stop all containers
 ```
@@ -103,7 +109,7 @@ Local settings are stored in `.env`, which is never committed.
 
 | File | Purpose |
 |---|---|
-| `docker-compose.yml` | Development stack. `api` and `web` belong to the `stack` profile |
+| `docker-compose.yml` | Development stack: `docker compose up` starts db, api and web |
 | `docker-compose.prod.yml` | Production stack based on published images |
 | `apps/api/Dockerfile` | Multi-stage build: Maven build, JRE 25 runtime, non-root user |
 | `apps/web/Dockerfile` | Multi-stage build: Vite build, unprivileged nginx runtime |

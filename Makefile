@@ -15,10 +15,10 @@ db:
 
 api: env
 	@test -f apps/api/pom.xml || { echo "apps/api : pas de pom.xml (projet Spring Boot pas encore créé)"; exit 1; }
-	$(COMPOSE) --profile stack up -d --build --wait db api
+	$(COMPOSE) up -d --build --wait db api
 
 stack: env check-apps
-	$(COMPOSE) --profile stack up -d --build --wait
+	$(COMPOSE) up -d --build --wait
 
 check-apps:
 	@missing=""; \
@@ -32,19 +32,19 @@ check-apps:
 	fi
 
 down: ## Arrête tous les conteneurs (les données sont conservées)
-	$(COMPOSE) --profile stack down
+	$(COMPOSE) down
 
 logs: ## Suit les journaux de tous les services
-	$(COMPOSE) --profile stack logs -f
+	$(COMPOSE) logs -f
 
 ps: ## État des conteneurs
-	$(COMPOSE) --profile stack ps
+	$(COMPOSE) ps
 
 psql: ## Ouvre un shell SQL dans la base
 	$(COMPOSE) exec db sh -c 'psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
 
 clean: ## Arrête tout et SUPPRIME les données de la base
-	$(COMPOSE) --profile stack down -v --remove-orphans
+	$(COMPOSE) down -v --remove-orphans
 
 prod-config: env ## Affiche la configuration de production résolue
 	$(COMPOSE_PROD) config
