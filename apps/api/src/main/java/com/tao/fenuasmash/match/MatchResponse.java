@@ -27,7 +27,7 @@ public record MatchResponse(UUID id, UUID tournamentId, UUID eventId, Integer ro
 	public MatchResponse withoutPlan() {
 		return new MatchResponse(id, tournamentId, eventId, round, bracketPosition, pool, sideA, sideB, courtId, status,
 				winner, outcome, score, stateVersion, startedAt, endedAt, createdAt, updatedAt, number, phase, sourceA,
-				sourceB, null, null);
+				sourceB, null, null, tieId, tieSlot, playersA, playersB);
 	}
 
 }
