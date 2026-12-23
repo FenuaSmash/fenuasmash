@@ -21,7 +21,7 @@ const byPlannedStart = (a: Match, b: Match) =>
 
 const tick = (tournamentId: string) => {
   const tournament = db.tournaments.find((t) => t.id === tournamentId);
-  if (tournament) tickLiveScores(tournament, db.matches, db.draws);
+  if (tournament) tickLiveScores(tournament, db.matches, db.draws, db.courts);
 };
 
 const matchesOf = (tournamentId: string) =>
