@@ -169,6 +169,26 @@ export type Bracket = {
   slots: BracketSlot[];
 };
 
+export type PoolStandingRow = {
+  rank: number;
+  registrationId: string;
+  played: number;
+  won: number;
+  lost: number;
+  gamesWon: number;
+  gamesLost: number;
+  pointsWon: number;
+  pointsLost: number;
+  decidedByLot: boolean;
+};
+
+export type PoolStanding = {
+  pool: string;
+  qualifiers: number;
+  complete: boolean;
+  rows: PoolStandingRow[];
+};
+
 export type Draw = {
   eventId: string;
   status: DrawStatus;
@@ -247,6 +267,7 @@ export type Match = {
   createdAt: IsoDate;
   updatedAt: IsoDate;
   number?: number | null;
+  bracketPosition?: number | null;
   phase?: MatchPhase | null;
   pool?: string | null;
   sourceA?: MatchSource | null;

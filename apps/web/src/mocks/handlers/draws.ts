@@ -4,6 +4,7 @@ import { DrawSettingsError, makeDraw, toDrawEntries } from '@/features/draw/algo
 import { generateEventMatches } from '@/features/schedule/generate';
 import { db } from '../data';
 import { nextNumber, stampMatches } from '../matches';
+import { poolStandings } from '../standings';
 import { problem } from './utils';
 
 const findEvent = (id: unknown) => db.events.find((e) => e.id === id);
@@ -40,6 +41,21 @@ export const drawHandlers = [
     await delay();
     const draw = findDraw(params.eventId);
     return draw ? HttpResponse.json(draw) : drawNotFound();
+  }),
+
+  http.get('/api/events/:eventId/draw/standings', async ({ params, request }) => {
+    await delay();
+    const event = findEvent(params.eventId);
+    if (!event) return problem(404, 'EVENT_NOT_FOUND', 'Event not found');
+    const draw = findDraw(event.id);
+    if (!draw) return drawNotFound();
+    const tournament = db.tournaments.find((t) => t.id === event.tournamentId);
+    const hidden =
+      !request.headers.has('Authorization') &&
+      tournament?.publicVisibility === 'AT_START' &&
+      Date.now() < Date.parse(tournament.startsAt);
+    if (hidden) return HttpResponse.json([]);
+    return HttpResponse.json(poolStandings(draw, db.matches, tournament?.scoring));
   }),
 
   http.post('/api/events/:eventId/draw', async ({ params, request }) => {

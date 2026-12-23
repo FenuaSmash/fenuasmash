@@ -1,5 +1,6 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { Draw, DrawSettings, DrawSlotRef } from '@/api/models';
+import type { Draw, DrawSettings, DrawSlotRef, PoolStanding } from '@/api/models';
+import { LIVE_REFRESH_MS } from '@/features/matches/status';
 import { api, ApiError } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
@@ -18,6 +19,22 @@ export const drawQuery = (eventId: string) =>
 
 export function useDraw(eventId: string) {
   return useQuery({ ...drawQuery(eventId), enabled: eventId !== '' });
+}
+
+export function usePoolStandings(eventId: string, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.poolStandings(eventId),
+    queryFn: async () => {
+      try {
+        return await api<PoolStanding[]>(`/events/${eventId}/draw/standings`);
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 404) return null;
+        throw error;
+      }
+    },
+    enabled: enabled && eventId !== '',
+    refetchInterval: LIVE_REFRESH_MS,
+  });
 }
 
 function useDrawMutation<TInput>(

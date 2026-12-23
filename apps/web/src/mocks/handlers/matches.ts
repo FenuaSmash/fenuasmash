@@ -203,7 +203,8 @@ export const matchHandlers = [
     if (status === 'READY' || status === 'SCHEDULED') match.courtId = null;
     if (status === 'IN_PROGRESS') match.startedAt ??= now;
     match.endedAt = ending.includes(status) ? now : null;
-    advance(match, db.matches, db.draws);
+    const tournament = db.tournaments.find((t) => t.id === match.tournamentId);
+    advance(match, db.matches, db.draws, tournament?.scoring);
     return touch(match);
   }),
 ];

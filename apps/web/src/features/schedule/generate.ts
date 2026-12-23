@@ -90,6 +90,7 @@ export function generateEventMatches(
     pool: string | null,
     a: Feeder,
     b: Feeder,
+    bracketPosition: number | null = null,
   ): GeneratedMatch => {
     const match: GeneratedMatch = {
       id: newId(),
@@ -97,6 +98,7 @@ export function generateEventMatches(
       tournamentId: event.tournamentId,
       eventId: event.id,
       round,
+      bracketPosition,
       phase,
       pool,
       sideA: a.kind === 'ENTRY' ? a.registrationId : null,
@@ -162,7 +164,7 @@ export function generateEventMatches(
         next.push(a.kind === 'BYE' ? b : a);
         continue;
       }
-      const match = add('KNOCKOUT', round, null, a, b);
+      const match = add('KNOCKOUT', round, null, a, b, i / 2 + 1);
       played.push(match);
       next.push({ kind: 'SOURCE', source: { kind: 'WINNER', matchId: match.id } });
     }

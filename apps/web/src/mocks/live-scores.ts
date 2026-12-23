@@ -31,7 +31,7 @@ export function tickLiveScores(
       match.outcome = 'NORMAL';
       match.endedAt = match.updatedAt;
       match.stateVersion += 1;
-      advance(match, matches, draws);
+      advance(match, matches, draws, rules);
     }
   }
 }

@@ -1,4 +1,6 @@
-import type { Draw, Match, MatchSide, MatchSource } from '@/api/models';
+import type { Draw, Match, MatchSide, MatchSource, ScoringRules } from '@/api/models';
+import { DEFAULT_SCORING } from '@/features/matches/scoring';
+import { poolStandings } from './standings';
 
 const DONE = ['FINISHED', 'WALKOVER', 'CANCELLED'];
 
@@ -18,21 +20,12 @@ function fill(
   }
 }
 
-export function poolStandings(draw: Draw, pool: string, matches: Match[]) {
-  const entries = draw.pools.find((p) => p.name === pool)?.entries ?? [];
-  const wins = new Map(entries.map((e) => [e.registrationId, 0]));
-  for (const match of matches) {
-    if (match.eventId !== draw.eventId || match.pool !== pool || !match.winner) continue;
-    const winner = sideOf(match, match.winner);
-    if (winner) wins.set(winner, (wins.get(winner) ?? 0) + 1);
-  }
-  return entries
-    .map((entry, order) => ({ entry, order, wins: wins.get(entry.registrationId) ?? 0 }))
-    .sort((a, b) => b.wins - a.wins || a.order - b.order)
-    .map(({ entry, wins: count }) => ({ entry, wins: count }));
-}
-
-export function advance(match: Match, matches: Match[], draws: Draw[]) {
+export function advance(
+  match: Match,
+  matches: Match[],
+  draws: Draw[],
+  scoring: ScoringRules = DEFAULT_SCORING,
+) {
   if (match.winner) {
     const winner = sideOf(match, match.winner);
     const loser = sideOf(match, match.winner === 'A' ? 'B' : 'A');
@@ -49,12 +42,13 @@ export function advance(match: Match, matches: Match[], draws: Draw[]) {
   if (!poolMatches.every((m) => DONE.includes(m.status))) return;
   const draw = draws.find((d) => d.eventId === match.eventId);
   if (!draw) return;
-  poolStandings(draw, match.pool, matches).forEach(({ entry }, index) =>
+  const standing = poolStandings(draw, matches, scoring).find((p) => p.pool === match.pool);
+  for (const row of standing?.rows ?? []) {
     fill(
       matches,
       match.eventId,
-      (s) => s.kind === 'POOL_RANK' && s.pool === match.pool && s.rank === index + 1,
-      entry.registrationId,
-    ),
-  );
+      (s) => s.kind === 'POOL_RANK' && s.pool === match.pool && s.rank === row.rank,
+      row.registrationId,
+    );
+  }
 }
