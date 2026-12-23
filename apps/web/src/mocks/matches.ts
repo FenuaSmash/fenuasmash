@@ -1,4 +1,4 @@
-import type { Court, Draw, Event, Match, Registration } from '@/api/models';
+import type { Court, Draw, Event, Match, MatchSide, Registration } from '@/api/models';
 import { makeDraw, toDrawEntries } from '@/features/draw/algorithm';
 import { generateEventMatches } from '@/features/schedule/generate';
 import { advance } from './advance';
@@ -64,26 +64,79 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
     minutesAgo(590),
   );
 
-  const [first, second, third] = matches;
-  Object.assign(first, {
-    status: 'FINISHED',
-    courtId: courts[2].id,
-    winner: 'A',
-    outcome: 'NORMAL',
-    score: {
-      games: [
-        { a: 21, b: 15 },
-        { a: 21, b: 18 },
-      ],
+  const results: { winner: MatchSide; games: [number, number][]; court: number }[] = [
+    {
       winner: 'A',
+      games: [
+        [21, 12],
+        [21, 14],
+      ],
+      court: 2,
     },
-    startedAt: minutesAgo(70),
-    endedAt: minutesAgo(40),
-    updatedAt: minutesAgo(40),
-    stateVersion: 4,
-  } satisfies Partial<Match>);
-  advance(first, matches, [draw]);
-  Object.assign(second, {
+    {
+      winner: 'A',
+      games: [
+        [21, 15],
+        [21, 19],
+      ],
+      court: 3,
+    },
+    { winner: 'A', games: [], court: 2 },
+    {
+      winner: 'B',
+      games: [
+        [17, 21],
+        [17, 21],
+      ],
+      court: 3,
+    },
+    {
+      winner: 'A',
+      games: [
+        [21, 18],
+        [19, 21],
+        [21, 16],
+      ],
+      court: 2,
+    },
+    {
+      winner: 'A',
+      games: [
+        [21, 16],
+        [21, 18],
+      ],
+      court: 3,
+    },
+    {
+      winner: 'A',
+      games: [
+        [21, 17],
+        [18, 21],
+        [21, 13],
+      ],
+      court: 2,
+    },
+  ];
+  results.forEach(({ winner, games, court }, index) => {
+    const match = matches[index];
+    const walkover = games.length === 0;
+    const ended = minutesAgo(200 - index * 28);
+    Object.assign(match, {
+      status: walkover ? 'WALKOVER' : 'FINISHED',
+      courtId: walkover ? null : courts[court].id,
+      winner,
+      outcome: walkover ? 'WALKOVER' : 'NORMAL',
+      score: walkover ? null : { games: games.map(([a, b]) => ({ a, b })), winner },
+      startedAt: walkover ? null : minutesAgo(225 - index * 28),
+      endedAt: ended,
+      updatedAt: ended,
+      stateVersion: 4,
+    } satisfies Partial<Match>);
+    advance(match, matches, [draw]);
+  });
+
+  const live = matches[results.length];
+  Object.assign(live, {
     status: 'IN_PROGRESS',
     courtId: courts[0].id,
     score: {
@@ -96,12 +149,6 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
     startedAt: minutesAgo(18),
     updatedAt: minutesAgo(18),
     stateVersion: 3,
-  } satisfies Partial<Match>);
-  Object.assign(third, {
-    status: 'CALLED',
-    courtId: courts[1].id,
-    updatedAt: minutesAgo(3),
-    stateVersion: 1,
   } satisfies Partial<Match>);
 
   return { draws: [draw], matches };

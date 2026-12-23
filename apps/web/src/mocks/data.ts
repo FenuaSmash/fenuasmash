@@ -80,7 +80,7 @@ const events: Event[] = [
     categoryLabel: null,
     plannedDate: '2026-11-14T18:00:00.000Z',
     plannedEndDate: null,
-    thirdPlaceMatch: false,
+    thirdPlaceMatch: true,
     maxEntries: 24,
     minBirthYear: null,
     maxBirthYear: null,
