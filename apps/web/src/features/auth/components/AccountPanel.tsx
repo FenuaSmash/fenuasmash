@@ -23,6 +23,20 @@ export function AccountPanel() {
         <p className="mb-1 text-xs">{t('common.language')}</p>
         <LanguageSelect selectClassName="w-full rounded-md border border-ocean-800 bg-ocean-900 px-2 py-1.5 text-sm text-white" />
       </div>
+      {import.meta.env.MODE === 'mock' && (
+        <button
+          type="button"
+          onClick={() =>
+            void import('@/mocks/persist').then(({ resetDb }) => {
+              resetDb();
+              window.location.reload();
+            })
+          }
+          className="hover:bg-ocean-900 w-full rounded-md px-3 py-1.5 text-left text-xs hover:text-white"
+        >
+          {t('auth.resetDemo')}
+        </button>
+      )}
       <button
         type="button"
         onClick={logout}

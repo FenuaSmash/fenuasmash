@@ -9,6 +9,7 @@ import type {
 } from '@/api/models';
 import { clubs, players } from './people';
 import { seedPlay } from './matches';
+import { seedPreparation } from './preparation';
 import { seedRegistrations } from './registrations';
 
 const now = '2026-10-28T00:00:00.000Z';
@@ -161,6 +162,7 @@ const tablets: Tablet[] = [
 ];
 
 const { draws, matches } = seedPlay(events, registrations, courts);
+const preparation = seedPreparation(tournaments[1], players);
 const schedules: {
   tournamentId: string;
   status: ScheduleStatus;
@@ -172,11 +174,11 @@ const schedules: {
 export const db = {
   organizations,
   tournaments,
-  courts,
-  events,
+  courts: [...courts, ...preparation.courts],
+  events: [...events, ...preparation.events],
   clubs,
   players,
-  registrations,
+  registrations: [...registrations, ...preparation.registrations],
   draws,
   tablets,
   matches,

@@ -748,6 +748,7 @@ export const fr = {
     submit: 'Se connecter',
     submitting: 'Connexion…',
     expired: 'Votre session a expiré : reconnectez-vous pour continuer.',
+    resetDemo: 'Réinitialiser les données de démo',
     logout: 'Se déconnecter',
     retry: 'Réessayer',
     forbiddenTitle: 'Accès réservé',

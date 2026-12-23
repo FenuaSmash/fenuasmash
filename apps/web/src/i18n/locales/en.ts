@@ -740,6 +740,7 @@ export const en: Translation = {
     submit: 'Log in',
     submitting: 'Logging in…',
     expired: 'Your session has expired: log in again to continue.',
+    resetDemo: 'Reset the demo data',
     logout: 'Log out',
     retry: 'Try again',
     forbiddenTitle: 'Restricted access',
