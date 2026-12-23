@@ -393,6 +393,19 @@ The whole event moves when the schedule is computed again; these settings are ke
 
 **Advancement**: when a match ends, its winner (and loser, for the third place match) fills the matches that wait for it. When every match of a pool is over, the pool ranking (wins, then draw order until scores are recorded) fills the "1st / 2nd of pool" sides. A match whose two sides are known becomes ready.
 
+## Public Pages
+
+**Live page** (`/live/{tournament}`, for phones):
+- find a player by name or club: their call time (first planned match minus the call time setting) and their matches;
+- courts: the match on each court with its live score;
+- upcoming matches in schedule order, with planned time and court; results, newest first; filter by event.
+
+**Venue screen** (`/display/{tournament}`, big screen in the hall): every active court with the match and the live score, called matches flashing with "players are called to court N", the next matches, and the clock.
+
+**Visibility**: with "as soon as published", draws, matches and times are public once published; with "when the tournament starts", the pages only show the player search and the call time until the first day. Public data never includes birth dates, licences or contacts.
+
+Scores refresh every few seconds until live updates (WebSocket, #108) are available.
+
 ## Data Model
 
 The full definition of each entity is in [`contracts/openapi.yaml`](../contracts/openapi.yaml). Main entities:

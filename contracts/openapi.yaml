@@ -66,6 +66,7 @@ tags:
   - name: Import
   - name: Draws
   - name: Schedule
+  - name: Public
   - name: Scores
 
 paths:
@@ -1802,6 +1803,30 @@ paths:
           # SCHEDULE_NOT_GENERATED
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
+  # ---------------------------------------------------------------- Public (planned)
+  /tournaments/{tournamentId}/entries:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Public]
+      operationId: listPublicEntries
+      security: []
+      x-status: planned
+      summary: Confirmed entries with public player names, for the live pages
+      description: |
+        Only what the public pages need to show a match: first name, last name and club of
+        each player of the `CONFIRMED` registrations. No birth date, licence or contact.
+        Used to show names on matches (`sideA` / `sideB` are registration ids) and to find a
+        player and their call time.
+      responses:
+        '200':
+          description: Public entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/PublicEntry' }
+        '404': { $ref: '#/components/responses/NotFound' }
 
 components:
   securitySchemes:
@@ -3490,6 +3515,10 @@ components:
         organizer publishes them, `AT_START` only from the first day of the tournament (players
         still get their call time).
 
+        For requests without a token: `plannedStartAt` and `plannedCourtId` are only returned
+        once the schedule is published; with `AT_START`, before `startsAt`, matches and draws are
+        not returned (empty lists), but `GET /entries` and the call time stay available.
+
     # ---------------------------------------------------------- Schedule
     MatchPhase:
       type: string
@@ -3619,3 +3648,24 @@ components:
       properties:
         stage: { $ref: '#/components/schemas/ScheduleStage' }
         at: { type: string, format: date-time }
+
+    # ------------------------------------------------------------ Public (planned)
+    PublicPlayer:
+      type: object
+      required: [firstName, lastName, clubName]
+      properties:
+        firstName: { type: string }
+        lastName: { type: string }
+        clubName: { type: string }
+
+    PublicEntry:
+      type: object
+      required: [registrationId, eventId, players]
+      properties:
+        registrationId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        players:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items: { $ref: '#/components/schemas/PublicPlayer' }
