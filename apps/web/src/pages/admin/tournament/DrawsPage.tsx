@@ -3,11 +3,15 @@ import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { toDrawEntries } from '@/features/draw/algorithm';
+import { registrationClubs } from '@/features/draw/bracket';
+import { DrawProgress } from '@/features/draw/components/DrawProgress';
 import { useCreateDraw, useDraw } from '@/features/draw/api';
 import { DrawSettingsForm } from '@/features/draw/components/DrawSettingsForm';
 import { UnderfilledPanel } from '@/features/draw/components/UnderfilledPanel';
 import { DrawView } from '@/features/draw/components/DrawView';
 import { useEvents } from '@/features/events/api';
+import { useTournamentMatches } from '@/features/matches/api';
+import { useMatchLabels } from '@/features/matches/use-match-labels';
 import { useTournamentRegistrations } from '@/features/registrations/api';
 import { EventPicker } from '@/features/registrations/components/EventPicker';
 import { useSplitIntoSeries } from '@/features/series/api';
@@ -24,6 +28,8 @@ export function DrawsPage() {
   const tournament = useTournament(tournamentId);
   const events = useEvents(tournamentId);
   const registrations = useTournamentRegistrations(tournamentId);
+  const matches = useTournamentMatches(tournamentId);
+  const labels = useMatchLabels(tournamentId);
   const [searchParams, setSearchParams] = useSearchParams();
   const [editing, setEditing] = useState(false);
   const [splitting, setSplitting] = useState(false);
@@ -42,6 +48,11 @@ export function DrawsPage() {
     }
     return map;
   }, [registrations.data]);
+
+  const clubs = useMemo(
+    () => new Map((registrations.data ?? []).map((r) => [r.id, registrationClubs(r)])),
+    [registrations.data],
+  );
 
   const eventRegistrations = (registrations.data ?? []).filter((r) => r.eventId === selectedId);
   const confirmedRegistrations = eventRegistrations.filter((r) => r.status === 'CONFIRMED');
@@ -150,6 +161,19 @@ export function DrawsPage() {
 
           {!splitting && draw.data && !editing && (
             <DrawView draw={draw.data} onEditSettings={() => setEditing(true)} />
+          )}
+
+          {!splitting && !editing && draw.data?.status === 'PUBLISHED' && (
+            <section className="space-y-3">
+              <h3 className="font-display text-lg font-semibold">{t('draws.standings.title')}</h3>
+              <DrawProgress
+                key={draw.data.eventId}
+                eventId={draw.data.eventId}
+                matches={matches.data ?? []}
+                labels={labels}
+                clubs={clubs}
+              />
+            </section>
           )}
         </div>
       )}
