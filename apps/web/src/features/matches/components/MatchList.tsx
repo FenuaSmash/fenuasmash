@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Event, Match, MatchStatus } from '@/api/models';
+import type { Event, Match, MatchStatus, ScoringRules } from '@/api/models';
 import { inputClass } from '@/components/ui/styles';
 import type { MatchLabels } from '../labels';
 import { MATCH_STATUSES } from '../status';
 import { MatchActions } from './MatchActions';
 import { MatchHeading, MatchSides } from './MatchSides';
 import { MatchStatusBadge } from './MatchStatusBadge';
+import { ScoreCorrectionPanel } from './ScoreCorrectionPanel';
 import type { ResultInput } from './ResultForm';
 
 const LIST_ACTION_STATUSES: MatchStatus[] = ['SCHEDULED', 'FINISHED'];
@@ -15,18 +16,21 @@ export function MatchList({
   matches,
   events,
   labels,
+  rules,
   pending,
   onStatus,
 }: {
   matches: Match[];
   events: Event[];
   labels: MatchLabels;
+  rules: ScoringRules;
   pending: boolean;
   onStatus: (match: Match, status: MatchStatus, result?: ResultInput) => void;
 }) {
   const { t } = useTranslation();
   const [eventId, setEventId] = useState('');
   const [status, setStatus] = useState<MatchStatus | ''>('');
+  const [correcting, setCorrecting] = useState<string | null>(null);
 
   const shown = matches.filter(
     (m) => (!eventId || m.eventId === eventId) && (!status || m.status === status),
@@ -106,12 +110,31 @@ export function MatchList({
                   <MatchSides match={match} labels={labels} />
                   {result(match) && <p className="text-sable-700 text-xs">{result(match)}</p>}
                 </div>
-                {LIST_ACTION_STATUSES.includes(match.status) && (
-                  <MatchActions
+                <div className="flex flex-col items-end gap-1">
+                  {LIST_ACTION_STATUSES.includes(match.status) && (
+                    <MatchActions
+                      match={match}
+                      labels={labels}
+                      pending={pending}
+                      onStatus={(next, input) => onStatus(match, next, input)}
+                    />
+                  )}
+                  {match.status === 'FINISHED' && correcting !== match.id && (
+                    <button
+                      type="button"
+                      onClick={() => setCorrecting(match.id)}
+                      className="text-lagon-700 text-sm hover:underline"
+                    >
+                      {t('matches.correction.action')}
+                    </button>
+                  )}
+                </div>
+                {correcting === match.id && (
+                  <ScoreCorrectionPanel
                     match={match}
                     labels={labels}
-                    pending={pending}
-                    onStatus={(next, input) => onStatus(match, next, input)}
+                    rules={rules}
+                    onClose={() => setCorrecting(null)}
                   />
                 )}
               </li>

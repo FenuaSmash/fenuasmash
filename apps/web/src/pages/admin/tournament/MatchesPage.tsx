@@ -17,9 +17,11 @@ import { CreateMatchForm } from '@/features/matches/components/CreateMatchForm';
 import { MatchList } from '@/features/matches/components/MatchList';
 import { MatchQueue } from '@/features/matches/components/MatchQueue';
 import type { ResultInput } from '@/features/matches/components/ResultForm';
+import { DEFAULT_SCORING } from '@/features/matches/scoring';
 import { LIVE_REFRESH_MS } from '@/features/matches/status';
 import { useMatchLabels } from '@/features/matches/use-match-labels';
 import { useTournamentRegistrations } from '@/features/registrations/api';
+import { useTournament } from '@/features/tournaments/api';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { useNow } from '@/lib/use-now';
 
@@ -31,6 +33,7 @@ export function MatchesPage() {
   const [selected, setSelected] = useState<Match | null>(null);
 
   const labels = useMatchLabels(tournamentId);
+  const tournament = useTournament(tournamentId);
   const events = useEvents(tournamentId);
   const registrations = useTournamentRegistrations(tournamentId);
   const assignments = useCourtAssignments(tournamentId);
@@ -154,6 +157,7 @@ export function MatchesPage() {
         matches={matches.data}
         events={events.data ?? []}
         labels={labels}
+        rules={tournament.data?.scoring ?? DEFAULT_SCORING}
         pending={pending}
         onStatus={setStatus}
       />
