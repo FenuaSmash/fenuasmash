@@ -391,7 +391,15 @@ The whole event moves when the schedule is computed again; these settings are ke
 
 **Adjusting and publishing**: the organizer moves a match by picking it then a cell; if a match not started is there, they swap. Warnings are shown, not blocking. Publishing makes the times and call times public (see public visibility); computing again sets the schedule back to draft. On match day, the queue of the control desk follows the schedule order.
 
-**Advancement**: when a match ends, its winner (and loser, for the third place match) fills the matches that wait for it. When every match of a pool is over, the pool ranking (wins, then draw order until scores are recorded) fills the "1st / 2nd of pool" sides. A match whose two sides are known becomes ready.
+**Advancement**: when a match ends, its winner (and loser, for the third place match) fills the matches that wait for it. When every match of a pool is over, the pool ranking fills the "1st / 2nd of pool" sides. A match whose two sides are known becomes ready.
+
+**Pool ranking** (BWF General Competition Regulations, on all the matches of the pool):
+1. most matches won;
+2. two entries tied: the winner of their match;
+3. three or more tied: best difference of games won and lost, then of points; whenever two of them remain tied, the winner of their match;
+4. still tied: by lot. The order of the draw is kept and the rows are marked, so that the organizer can draw lots and swap if needed.
+
+A walkover counts as won in straight games to zero (games to win × points per game); a result entered without points counts as won in straight games, without points. Until every match of the pool is over, the ranking is provisional and no tie is shown as decided by lot.
 
 ## Public Pages
 
@@ -399,6 +407,9 @@ The whole event moves when the schedule is computed again; these settings are ke
 - find a player by name or club: their call time (first planned match minus the call time setting) and their matches;
 - courts: the match on each court with its live score;
 - upcoming matches in schedule order, with planned time and court; results, newest first; filter by event.
+- draws, per event: each pool with its ranking (played, won, lost, games and points difference, qualifying places highlighted, ties decided by lot marked) and the knockout bracket with the score of each match, the sides still to come ("1st of pool A", "winner of match 7") and the third place match.
+
+The admin Draws tab shows the same rankings and bracket below a published draw.
 
 **Venue screen** (`/display/{tournament}`, big screen in the hall): every active court with the match and the live score, called matches flashing with "players are called to court N", the next matches, and the clock.
 
