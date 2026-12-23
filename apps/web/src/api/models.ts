@@ -285,6 +285,27 @@ export type MatchSource =
   | { kind: 'POOL_RANK'; pool: string; rank: number }
   | { kind: 'WINNER'; matchId: string }
   | { kind: 'LOSER'; matchId: string };
+export type CorrectScoreRequest = {
+  stateVersion: number;
+  games: GameScore[];
+  outcome: 'NORMAL' | 'RETIRED';
+  winner?: MatchSide | null;
+  reason?: string | null;
+};
+export type MatchResult = {
+  games: GameScore[];
+  winner: MatchSide;
+  outcome: 'NORMAL' | 'RETIRED';
+};
+export type ScoreCorrection = {
+  id: string;
+  matchId: string;
+  author: { id: string; email: string };
+  correctedAt: IsoDate;
+  reason: string | null;
+  before: MatchResult;
+  after: MatchResult;
+};
 export type QueuedMatch = { match: Match; available: boolean };
 export type CourtAssignment = { court: Court; match: Match | null };
 export type CreateMatchRequest = {

@@ -1,4 +1,4 @@
-import type { MatchScore, MatchSide, ScoringRules } from '@/api/models';
+import type { GameScore, MatchScore, MatchSide, ScoringRules } from '@/api/models';
 
 export const DEFAULT_SCORING: ScoringRules = {
   gamesToWin: 2,
@@ -42,4 +42,64 @@ export function addPoint(score: MatchScore, side: MatchSide, rules: ScoringRules
   if (won.a >= rules.gamesToWin) next.winner = 'A';
   if (won.b >= rules.gamesToWin) next.winner = 'B';
   return next;
+}
+
+export const MAX_CORRECTION_GAMES = 9;
+
+export function isFinishedGame(a: number, b: number, rules: ScoringRules) {
+  const winner = gameWinner(a, b, rules);
+  if (!winner) return false;
+  const [w, l] = winner === 'A' ? [a, b] : [b, a];
+  if (rules.pointCap !== null && w > rules.pointCap) return false;
+  if (w === rules.pointsToWin) return l <= rules.pointsToWin - (rules.twoPointLead ? 2 : 1);
+  if (!rules.twoPointLead) return false;
+  if (rules.pointCap !== null && w === rules.pointCap) return l >= w - 2;
+  return w - l === 2;
+}
+
+export type CorrectionIssue =
+  | { code: 'gameIncomplete'; game: number }
+  | { code: 'gameImpossible'; game: number }
+  | { code: 'afterWin'; game: number }
+  | { code: 'notWon' }
+  | { code: 'wonOnPoints' }
+  | { code: 'winnerRequired' }
+  | { code: 'winnerMismatch' }
+  | { code: 'tooManyGames' };
+
+export function validateCorrection(
+  games: GameScore[],
+  outcome: 'NORMAL' | 'RETIRED',
+  winner: MatchSide | null,
+  rules: ScoringRules,
+): { winner: MatchSide } | { issue: CorrectionIssue } {
+  if (games.length > MAX_CORRECTION_GAMES) return { issue: { code: 'tooManyGames' } };
+  const won = { A: 0, B: 0 };
+  let matchWinner: MatchSide | null = null;
+  for (const [index, game] of games.entries()) {
+    const number = index + 1;
+    if (matchWinner) return { issue: { code: 'afterWin', game: number } };
+    if (game.a < 0 || game.b < 0 || !Number.isInteger(game.a) || !Number.isInteger(game.b)) {
+      return { issue: { code: 'gameImpossible', game: number } };
+    }
+    const last = index === games.length - 1;
+    const gameWon = gameWinner(game.a, game.b, rules);
+    if (gameWon && !isFinishedGame(game.a, game.b, rules)) {
+      return { issue: { code: 'gameImpossible', game: number } };
+    }
+    if (!gameWon) {
+      if (outcome === 'RETIRED' && last) break;
+      return { issue: { code: 'gameIncomplete', game: number } };
+    }
+    won[gameWon] += 1;
+    if (won[gameWon] >= rules.gamesToWin) matchWinner = gameWon;
+  }
+  if (outcome === 'NORMAL') {
+    if (!matchWinner) return { issue: { code: 'notWon' } };
+    if (winner && winner !== matchWinner) return { issue: { code: 'winnerMismatch' } };
+    return { winner: matchWinner };
+  }
+  if (matchWinner) return { issue: { code: 'wonOnPoints' } };
+  if (!winner) return { issue: { code: 'winnerRequired' } };
+  return { winner };
 }

@@ -1,10 +1,12 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   ChangeMatchStatusRequest,
+  CorrectScoreRequest,
   CourtAssignment,
   CreateMatchRequest,
   Match,
   QueuedMatch,
+  ScoreCorrection,
 } from '@/api/models';
 import { ApiError, api } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
@@ -85,5 +87,35 @@ export function useCreateMatch(tournamentId: string) {
     mutationFn: ({ eventId, ...input }: CreateMatchRequest & { eventId: string }) =>
       api<Match>(`/events/${eventId}/matches`, { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: refresh,
+  });
+}
+
+export function useScoreCorrections(matchId: string) {
+  return useQuery({
+    queryKey: queryKeys.scoreCorrections(matchId),
+    queryFn: () => api<ScoreCorrection[]>(`/matches/${matchId}/score-corrections`),
+  });
+}
+
+export function useCorrectScore(tournamentId: string) {
+  const qc = useQueryClient();
+  const refresh = useRefreshMatches(tournamentId);
+  const refreshAll = (match: Match) =>
+    Promise.all([
+      refresh(),
+      qc.invalidateQueries({ queryKey: queryKeys.scoreCorrections(match.id) }),
+      qc.invalidateQueries({ queryKey: queryKeys.poolStandings(match.eventId) }),
+    ]);
+  return useMutation({
+    mutationFn: ({
+      match,
+      ...input
+    }: Omit<CorrectScoreRequest, 'stateVersion'> & { match: Match }) =>
+      api<Match>(`/matches/${match.id}/score-corrections`, {
+        method: 'POST',
+        body: JSON.stringify({ ...input, stateVersion: match.stateVersion }),
+      }),
+    onSuccess: (_, { match }) => refreshAll(match),
+    onError: (error, { match }) => (isConflict(error) ? refreshAll(match) : undefined),
   });
 }
