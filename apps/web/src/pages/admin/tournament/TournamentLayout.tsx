@@ -49,7 +49,27 @@ export function TournamentLayout() {
 
       {tournament.data && (
         <>
-          <h1 className="font-display mt-2 text-2xl font-semibold">{tournament.data.name}</h1>
+          <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
+            <h1 className="font-display text-2xl font-semibold">{tournament.data.name}</h1>
+            <div className="flex gap-3 text-sm">
+              <a
+                href={`/live/${tournamentId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-lagon-700 hover:underline"
+              >
+                {t('public.links.live')}
+              </a>
+              <a
+                href={`/display/${tournamentId}`}
+                target="_blank"
+                rel="noreferrer"
+                className="text-lagon-700 hover:underline"
+              >
+                {t('public.links.display')}
+              </a>
+            </div>
+          </div>
           <p className="text-sable-600 mt-1 text-sm">
             {t('tournaments.dateRange', {
               start: formatDate(tournament.data.startsAt),
