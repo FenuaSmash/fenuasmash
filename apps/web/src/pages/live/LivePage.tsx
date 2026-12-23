@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import type { Match } from '@/api/models';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { inputClass } from '@/components/ui/styles';
+import { hasPublishedDraw } from '@/features/draw/bracket';
+import { DrawProgress } from '@/features/draw/components/DrawProgress';
 import { useEvents } from '@/features/events/api';
 import { useCourtAssignments } from '@/features/matches/api';
 import { usePublicEntries, useLiveMatches, usePublicLabels } from '@/features/public/api';
@@ -14,7 +16,7 @@ import { SCHEDULE_DEFAULTS } from '@/features/tournaments/schedule-settings';
 import { formatDate } from '@/lib/dates';
 import { useErrorMessage } from '@/lib/use-error-message';
 
-const TABS = ['courts', 'upcoming', 'results'] as const;
+const TABS = ['courts', 'upcoming', 'results', 'draws'] as const;
 type Tab = (typeof TABS)[number];
 const UPCOMING = ['SCHEDULED', 'READY', 'CALLED', 'WARMUP'];
 const DONE = ['FINISHED', 'WALKOVER'];
@@ -49,6 +51,9 @@ export function LivePage() {
   const results = filtered
     .filter((m) => DONE.includes(m.status))
     .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
+
+  const drawEvents = (events.data ?? []).filter((e) => hasPublishedDraw(all, e.id));
+  const drawEventId = drawEvents.find((e) => e.id === eventId)?.id ?? drawEvents[0]?.id ?? '';
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -105,7 +110,21 @@ export function LivePage() {
                 </button>
               ))}
             </nav>
-            {tab !== 'courts' && (
+            {tab === 'draws' && drawEvents.length > 0 && (
+              <select
+                value={drawEventId}
+                onChange={(e) => setParam('event', e.target.value)}
+                className={`${inputClass} mt-0 w-auto`}
+                aria-label={t('public.drawEvent')}
+              >
+                {drawEvents.map((event) => (
+                  <option key={event.id} value={event.id}>
+                    {event.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            {(tab === 'upcoming' || tab === 'results') && (
               <select
                 value={eventId}
                 onChange={(e) => setParam('event', e.target.value)}
@@ -143,7 +162,22 @@ export function LivePage() {
             </ul>
           )}
 
-          {tab !== 'courts' && (
+          {tab === 'draws' &&
+            (drawEventId ? (
+              <DrawProgress
+                key={drawEventId}
+                eventId={drawEventId}
+                matches={all}
+                labels={labels}
+                clubs={clubs}
+              />
+            ) : (
+              <p className="text-sable-600 rounded-lg bg-white p-6 text-center text-sm shadow-sm">
+                {matches.isPending ? t('common.loading') : t('public.noDraws')}
+              </p>
+            ))}
+
+          {(tab === 'upcoming' || tab === 'results') && (
             <div className="space-y-2">
               {(tab === 'upcoming' ? upcoming : results).slice(0, MAX_LIST).map((match) => (
                 <PublicMatchCard key={match.id} match={match} labels={labels} clubs={clubs} />
