@@ -1085,6 +1085,25 @@ export const en: Translation = {
     },
     overlay: {
       warmup: 'Warm-up',
+      title: 'Score overlays (OBS)',
+      hint: 'The live score of a court on a transparent background, to add as a "Browser" source in OBS or your streaming tool. Nothing shows when the court is free.',
+      theme: 'Theme',
+      themes: {
+        dark: 'Dark',
+        light: 'Light',
+      },
+      position: 'Position',
+      positions: {
+        'bottom-left': 'Bottom left',
+        'bottom-right': 'Bottom right',
+        'top-left': 'Top left',
+        'top-right': 'Top right',
+      },
+      scale: 'Size',
+      copy: 'Copy',
+      copied: 'Copied',
+      copyFailed: 'Copying failed: select the link and copy it by hand.',
+      obsHint: 'In OBS: Sources → + → Browser, paste the link, width 1920 and height 1080.',
     },
     links: {
       live: 'Public page',

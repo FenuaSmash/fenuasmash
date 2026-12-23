@@ -1097,6 +1097,25 @@ export const fr = {
     },
     overlay: {
       warmup: 'Échauffement',
+      title: 'Incrustation des scores (OBS)',
+      hint: 'Le score en direct d’un terrain sur fond transparent, à ajouter comme source « Navigateur » dans OBS ou votre outil de diffusion. Rien ne s’affiche quand le terrain est libre.',
+      theme: 'Thème',
+      themes: {
+        dark: 'Sombre',
+        light: 'Clair',
+      },
+      position: 'Position',
+      positions: {
+        'bottom-left': 'En bas à gauche',
+        'bottom-right': 'En bas à droite',
+        'top-left': 'En haut à gauche',
+        'top-right': 'En haut à droite',
+      },
+      scale: 'Taille',
+      copy: 'Copier',
+      copied: 'Copié',
+      copyFailed: 'La copie a échoué : sélectionnez le lien et copiez-le à la main.',
+      obsHint: 'Dans OBS : Sources → + → Navigateur, collez le lien, largeur 1920 et hauteur 1080.',
     },
     links: {
       live: 'Page publique',

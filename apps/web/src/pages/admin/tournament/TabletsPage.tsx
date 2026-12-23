@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { PairingCode } from '@/api/models';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useCourts } from '@/features/courts/api';
+import { OverlayLinks } from '@/features/public/components/OverlayLinks';
 import {
   useCreatePairingCode,
   useRevokeTablet,
@@ -98,6 +99,8 @@ export function TabletsPage() {
           })}
         </ul>
       )}
+
+      {courts.data.length > 0 && <OverlayLinks tournamentId={tournamentId} courts={courts.data} />}
 
       <TabletHistory tablets={revoked} />
     </div>
