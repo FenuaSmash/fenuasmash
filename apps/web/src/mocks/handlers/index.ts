@@ -12,6 +12,7 @@ import { playerHandlers } from './players';
 import { registrationHandlers } from './registrations';
 import { registrationImportHandlers } from './registration-import';
 import { drawHandlers } from './draws';
+import { scoreCorrectionHandlers } from './score-corrections';
 import { seriesHandlers } from './series';
 export const handlers = [
   ...authHandlers,
@@ -20,6 +21,7 @@ export const handlers = [
   ...courtHandlers,
   ...tabletHandlers,
   ...matchHandlers,
+  ...scoreCorrectionHandlers,
   ...publicHandlers,
   ...scheduleHandlers,
   ...eventHandlers,

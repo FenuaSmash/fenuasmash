@@ -178,6 +178,9 @@ export const matchHandlers = [
     if (status === 'CALLED' && match.status === 'READY') {
       return problem(409, 'COURT_REQUIRED', 'Call a match with POST /matches/{id}/court');
     }
+    if (match.status === 'FINISHED' && db.scoreCorrections.some((c) => c.matchId === match.id)) {
+      return problem(409, 'SCORE_CORRECTED', 'A corrected match cannot be reopened');
+    }
     if (!canMove(match.status, status)) {
       return problem(409, 'INVALID_STATUS_TRANSITION', `${match.status} → ${status}`);
     }

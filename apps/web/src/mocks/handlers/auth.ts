@@ -43,7 +43,7 @@ const TOKEN_PREFIX = 'mock-token.';
 
 const unauthorized = () => problem(401, 'UNAUTHORIZED', 'Missing, invalid or expired token');
 
-function accountFrom(request: Request) {
+export function accountFrom(request: Request) {
   const header = request.headers.get('Authorization') ?? '';
   const token = header.replace(/^Bearer /, '');
   if (!token.startsWith(TOKEN_PREFIX)) return undefined;

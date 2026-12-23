@@ -6,6 +6,7 @@ import type {
   Tablet,
   Tournament,
   Event,
+  ScoreCorrection,
 } from '@/api/models';
 import { clubs, players } from './people';
 import { seedPlay } from './matches';
@@ -183,4 +184,5 @@ export const db = {
   tablets,
   matches,
   schedules,
+  scoreCorrections: [] as ScoreCorrection[],
 };
