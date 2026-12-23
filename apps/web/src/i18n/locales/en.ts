@@ -1083,6 +1083,9 @@ export const en: Translation = {
       call: 'Players are called to court {{number}}',
       next: 'Next matches',
     },
+    overlay: {
+      warmup: 'Warm-up',
+    },
     links: {
       live: 'Public page',
       display: 'Venue screen',

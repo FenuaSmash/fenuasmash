@@ -2,9 +2,11 @@ import { createBrowserRouter, Navigate } from 'react-router';
 import { AdminLayout } from './layouts/AdminLayout';
 import { PublicLayout } from './layouts/PublicLayout';
 import { DisplayLayout } from './layouts/DisplayLayout';
+import { OverlayLayout } from './layouts/OverlayLayout';
 import { DashboardPage } from '@/pages/admin/DashboardPage';
 import { LivePage } from '@/pages/live/LivePage';
 import { DisplayPage } from '@/pages/display/DisplayPage';
+import { OverlayPage } from '@/pages/overlay/OverlayPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
@@ -77,6 +79,11 @@ export const router = createBrowserRouter([
     path: '/display/:tournamentId',
     element: <DisplayLayout />,
     children: [{ index: true, element: <DisplayPage /> }],
+  },
+  {
+    path: '/overlay/:tournamentId/:courtNumber',
+    element: <OverlayLayout />,
+    children: [{ index: true, element: <OverlayPage /> }],
   },
   { path: '*', element: <NotFoundPage /> },
 ]);

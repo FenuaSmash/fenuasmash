@@ -1095,6 +1095,9 @@ export const fr = {
       call: 'Appel : les joueurs sont attendus sur le terrain {{number}}',
       next: 'Prochains matchs',
     },
+    overlay: {
+      warmup: 'Échauffement',
+    },
     links: {
       live: 'Page publique',
       display: 'Écran de salle',
