@@ -33,6 +33,11 @@ const accounts: MockAccount[] = [
 ];
 
 const failedLogins = new Map<string, number>();
+const PUBLIC_READS = [
+  /^\/api\/tournaments\/[^/]+$/,
+  /^\/api\/tournaments\/[^/]+\/(events|courts|matches|match-queue|court-assignments|entries)$/,
+  /^\/api\/matches\/[^/]+$/,
+];
 const TOKEN_PREFIX = 'mock-token.';
 
 const unauthorized = () => problem(401, 'UNAUTHORIZED', 'Missing, invalid or expired token');
@@ -85,7 +90,11 @@ export const authHandlers = [
   }),
 
   http.all('/api/*', ({ request }) => {
-    if (new URL(request.url).pathname === '/api/tablets/pair') return undefined;
+    const { pathname } = new URL(request.url);
+    if (pathname === '/api/tablets/pair') return undefined;
+    if (request.method === 'GET' && PUBLIC_READS.some((pattern) => pattern.test(pathname))) {
+      return undefined;
+    }
     if (!accountFrom(request)) return unauthorized();
     return undefined;
   }),

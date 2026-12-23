@@ -983,6 +983,48 @@ export const en: Translation = {
       convocationRange: 'Between 0 and 120 minutes.',
     },
   },
+  public: {
+    liveHint: 'updated live',
+    hiddenUntil:
+      'Draws and times will be visible from {{date}}. Search your name to get your call time.',
+    tabsLabel: 'View',
+    tabs: {
+      courts: 'Courts',
+      upcoming: 'Upcoming',
+      results: 'Results',
+    },
+    courtFree: 'Court free',
+    plannedAt: 'planned at {{time}}',
+    noUpcoming: 'No upcoming match.',
+    noResults: 'No result yet.',
+    statuses: {
+      SCHEDULED: 'Planned',
+      READY: 'Ready',
+      CALLED: 'Called',
+      WARMUP: 'Warm-up',
+      IN_PROGRESS: 'Live',
+      FINISHED: 'Finished',
+      CANCELLED: 'Cancelled',
+      WALKOVER: 'Walkover',
+    },
+    search: {
+      label: 'Find a player',
+      placeholder: 'Name or club',
+      none: 'No player found.',
+      more_one: '{{count}} more result: refine the search.',
+      more_other: '{{count}} more results: refine the search.',
+      callTime: 'Call time: {{time}} (first match planned at {{first}})',
+      noCallTime: 'Call time not known yet.',
+    },
+    display: {
+      call: 'Players are called to court {{number}}',
+      next: 'Next matches',
+    },
+    links: {
+      live: 'Public page',
+      display: 'Venue screen',
+    },
+  },
   apiErrors: {
     NO_MATCHES_TO_SCHEDULE: 'No match to schedule: publish a draw first.',
     NO_ACTIVE_COURT: 'Enable at least one court.',

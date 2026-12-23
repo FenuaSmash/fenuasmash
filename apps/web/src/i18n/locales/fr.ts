@@ -994,6 +994,48 @@ export const fr = {
       convocationRange: 'Entre 0 et 120 minutes.',
     },
   },
+  public: {
+    liveHint: 'mis à jour en direct',
+    hiddenUntil:
+      'Les tableaux et l’horaire seront visibles à partir du {{date}}. Cherchez votre nom pour connaître votre heure de convocation.',
+    tabsLabel: 'Affichage',
+    tabs: {
+      courts: 'Terrains',
+      upcoming: 'À venir',
+      results: 'Résultats',
+    },
+    courtFree: 'Terrain libre',
+    plannedAt: 'prévu à {{time}}',
+    noUpcoming: 'Aucun match à venir.',
+    noResults: 'Aucun résultat pour l’instant.',
+    statuses: {
+      SCHEDULED: 'Prévu',
+      READY: 'Prêt',
+      CALLED: 'Appelé',
+      WARMUP: 'Échauffement',
+      IN_PROGRESS: 'En cours',
+      FINISHED: 'Terminé',
+      CANCELLED: 'Annulé',
+      WALKOVER: 'Forfait',
+    },
+    search: {
+      label: 'Trouver un joueur',
+      placeholder: 'Nom, prénom ou club',
+      none: 'Aucun joueur trouvé.',
+      more_one: '{{count}} autre résultat : précisez la recherche.',
+      more_other: '{{count}} autres résultats : précisez la recherche.',
+      callTime: 'Convocation : {{time}} (premier match prévu à {{first}})',
+      noCallTime: 'Heure de convocation pas encore connue.',
+    },
+    display: {
+      call: 'Appel : les joueurs sont attendus sur le terrain {{number}}',
+      next: 'Prochains matchs',
+    },
+    links: {
+      live: 'Page publique',
+      display: 'Écran de salle',
+    },
+  },
   apiErrors: {
     NO_MATCHES_TO_SCHEDULE: 'Aucun match à planifier : publiez d’abord un tirage.',
     NO_ACTIVE_COURT: 'Activez au moins un terrain.',

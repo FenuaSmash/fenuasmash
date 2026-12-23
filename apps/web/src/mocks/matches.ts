@@ -59,7 +59,7 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
       singles,
       draw,
       1,
-      () => `60000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
+      () => `80000000-0000-4000-8000-${String(++n).padStart(12, '0')}`,
     ),
     minutesAgo(590),
   );
@@ -70,6 +70,13 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
     courtId: courts[2].id,
     winner: 'A',
     outcome: 'NORMAL',
+    score: {
+      games: [
+        { a: 21, b: 15 },
+        { a: 21, b: 18 },
+      ],
+      winner: 'A',
+    },
     startedAt: minutesAgo(70),
     endedAt: minutesAgo(40),
     updatedAt: minutesAgo(40),
@@ -79,6 +86,13 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
   Object.assign(second, {
     status: 'IN_PROGRESS',
     courtId: courts[0].id,
+    score: {
+      games: [
+        { a: 21, b: 19 },
+        { a: 8, b: 11 },
+      ],
+      winner: null,
+    },
     startedAt: minutesAgo(18),
     updatedAt: minutesAgo(18),
     stateVersion: 3,

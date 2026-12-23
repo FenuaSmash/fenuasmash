@@ -253,7 +253,12 @@ export type Match = {
   sourceB?: MatchSource | null;
   plannedStartAt?: IsoDate | null;
   plannedCourtId?: string | null;
+  score?: MatchScore | null;
 };
+export type GameScore = { a: number; b: number };
+export type MatchScore = { games: GameScore[]; winner: MatchSide | null };
+export type PublicPlayer = { firstName: string; lastName: string; clubName: string };
+export type PublicEntry = { registrationId: string; eventId: string; players: PublicPlayer[] };
 export type MatchPhase = 'POOL' | 'KNOCKOUT' | 'THIRD_PLACE';
 export type MatchSource =
   | { kind: 'POOL_RANK'; pool: string; rank: number }

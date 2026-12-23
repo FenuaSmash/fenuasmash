@@ -1,6 +1,7 @@
 import { authHandlers } from './auth';
 import { courtHandlers } from './courts';
 import { matchHandlers } from './matches';
+import { publicHandlers } from './public';
 import { scheduleHandlers } from './schedule';
 import { tabletHandlers } from './tablets';
 import { organizationHandlers } from './organizations';
@@ -19,6 +20,7 @@ export const handlers = [
   ...courtHandlers,
   ...tabletHandlers,
   ...matchHandlers,
+  ...publicHandlers,
   ...scheduleHandlers,
   ...eventHandlers,
   ...clubHandlers,

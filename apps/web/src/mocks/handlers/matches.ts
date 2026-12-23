@@ -7,6 +7,7 @@ import type {
 } from '@/api/models';
 import { canMove, NEEDS_BOTH_SIDES, ON_COURT } from '@/features/matches/status';
 import { advance } from '../advance';
+import { tickLiveScores } from '../live-scores';
 import { db } from '../data';
 import { problem } from './utils';
 
@@ -17,6 +18,11 @@ const byRoundThenCreation = (a: Match, b: Match) =>
 const byPlannedStart = (a: Match, b: Match) =>
   (a.plannedStartAt ?? '\uffff').localeCompare(b.plannedStartAt ?? '\uffff') ||
   (a.number ?? 0) - (b.number ?? 0);
+
+const tick = (tournamentId: string) => {
+  const tournament = db.tournaments.find((t) => t.id === tournamentId);
+  if (tournament) tickLiveScores(tournament, db.matches, db.draws);
+};
 
 const matchesOf = (tournamentId: string) =>
   db.matches.filter((m) => m.tournamentId === tournamentId).sort(byRoundThenCreation);
@@ -51,6 +57,7 @@ const versionConflict = () =>
 export const matchHandlers = [
   http.get('/api/tournaments/:tournamentId/matches', async ({ params, request }) => {
     await delay();
+    tick(String(params.tournamentId));
     const statuses = new URL(request.url).searchParams.getAll('status');
     const matches = matchesOf(String(params.tournamentId));
     return HttpResponse.json(
@@ -113,6 +120,7 @@ export const matchHandlers = [
 
   http.get('/api/tournaments/:tournamentId/court-assignments', async ({ params }) => {
     await delay();
+    tick(String(params.tournamentId));
     const tournamentId = String(params.tournamentId);
     const playing = onCourt(tournamentId);
     return HttpResponse.json(
