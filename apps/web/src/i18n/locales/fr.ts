@@ -852,6 +852,43 @@ export const fr = {
     calledFor_other: 'Sur le terrain depuis {{count}} min',
     won: 'Gagné par {{winner}}',
     wonBy: 'Gagné par {{winner}} ({{outcome}})',
+    correction: {
+      action: 'Corriger le score',
+      game: 'Set {{number}}',
+      addGame: '+ Ajouter un set',
+      removeGame: 'Retirer',
+      outcome: 'Fin du match',
+      outcomes: {
+        NORMAL: 'Joué jusqu’au bout',
+        RETIRED: 'Abandon',
+      },
+      retiredWinner: 'Vainqueur (l’autre camp a abandonné)',
+      reason: 'Motif (facultatif)',
+      reasonPlaceholder: 'Ex. : feuille de match vérifiée avec l’arbitre',
+      preview: 'Résultat enregistré : victoire de {{winner}}',
+      save: 'Enregistrer la correction',
+      saved: 'Score corrigé. Les matchs suivants, classements et tableaux sont mis à jour.',
+      again: 'Corriger à nouveau',
+      close: 'Fermer',
+      history: 'Historique des corrections',
+      noHistory: 'Aucune correction pour l’instant.',
+      by: 'Le {{date}} par {{email}}',
+      changedTo: 'remplacé par',
+      noGames: 'aucun set',
+      issues: {
+        gameEmpty: 'Set {{game}} : saisissez les points des deux camps.',
+        gameIncomplete:
+          'Le set {{game}} n’est pas terminé : complétez-le, ou choisissez « Abandon » si c’est le dernier.',
+        gameImpossible: 'Set {{game}} : ce score n’est pas possible en sets de {{points}} points.',
+        afterWin: 'Le set {{game}} vient après la fin du match : retirez-le.',
+        notWon:
+          'Aucun camp n’a gagné le match : ajoutez les sets manquants ou choisissez « Abandon ».',
+        wonOnPoints: 'Un camp a déjà gagné aux points : choisissez « Joué jusqu’au bout ».',
+        winnerRequired: 'Choisissez le vainqueur.',
+        winnerMismatch: 'Le vainqueur ne correspond pas aux sets.',
+        tooManyGames: '{{max}} sets au plus.',
+      },
+    },
     statuses: {
       SCHEDULED: 'Programmé',
       READY: 'Prêt',
@@ -1073,6 +1110,13 @@ export const fr = {
     MATCH_NOT_FOUND: 'Match introuvable.',
     STATE_VERSION_CONFLICT:
       'Ce match a changé entre-temps : la liste vient d’être mise à jour, vérifiez et recommencez.',
+    MATCH_NOT_FINISHED: 'Seul le score d’un match terminé peut être corrigé.',
+    INVALID_SCORE: 'Ce score ne respecte pas les règles de comptage du tournoi.',
+    SCORE_UNCHANGED: 'Ce score est identique au score actuel : rien à corriger.',
+    SCORE_CORRECTED:
+      'Le score de ce match a été corrigé : corrigez-le à nouveau au lieu de le rouvrir.',
+    NEXT_MATCH_STARTED:
+      'Un match qui dépend de ce résultat est déjà appelé ou joué : il n’est plus possible de changer le vainqueur.',
     INVALID_STATUS_TRANSITION: 'Ce changement de statut n’est pas possible.',
     MATCH_SIDES_INCOMPLETE: 'Les deux joueurs du match doivent être connus.',
     INVALID_MATCH_RESULT: 'Le résultat saisi n’est pas valide.',

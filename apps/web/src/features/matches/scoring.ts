@@ -103,3 +103,5 @@ export function validateCorrection(
   if (!winner) return { issue: { code: 'winnerRequired' } };
   return { winner };
 }
+
+export const gamesText = (games: GameScore[]) => games.map((g) => `${g.a}–${g.b}`).join('  ');
