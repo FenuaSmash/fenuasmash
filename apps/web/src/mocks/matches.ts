@@ -151,5 +151,131 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
     stateVersion: 3,
   } satisfies Partial<Match>);
 
-  return { draws: [draw], matches };
+  const women = seedTiedPool(events[3], registrations, courts, matches, () => ++n);
+  return { draws: [draw, women.draw], matches: [...matches, ...women.matches] };
+}
+
+type Result = { winner: MatchSide; games: [number, number][] };
+
+const TIED_POOL_A: Record<number, Result> = {
+  0: {
+    winner: 'B',
+    games: [
+      [21, 17],
+      [15, 21],
+      [18, 21],
+    ],
+  },
+  1: {
+    winner: 'A',
+    games: [
+      [21, 12],
+      [21, 16],
+    ],
+  },
+  4: {
+    winner: 'A',
+    games: [
+      [21, 14],
+      [19, 21],
+      [21, 15],
+    ],
+  },
+  5: {
+    winner: 'B',
+    games: [
+      [13, 21],
+      [16, 21],
+    ],
+  },
+  8: {
+    winner: 'B',
+    games: [
+      [21, 18],
+      [17, 21],
+      [16, 21],
+    ],
+  },
+  9: {
+    winner: 'A',
+    games: [
+      [21, 9],
+      [21, 11],
+    ],
+  },
+};
+
+const STARTED_POOL_B: Record<number, Result> = {
+  2: {
+    winner: 'A',
+    games: [
+      [21, 16],
+      [21, 19],
+    ],
+  },
+  3: {
+    winner: 'B',
+    games: [
+      [18, 21],
+      [21, 15],
+      [17, 21],
+    ],
+  },
+};
+
+function seedTiedPool(
+  event: Event,
+  registrations: Registration[],
+  courts: Court[],
+  existing: Match[],
+  nextId: () => number,
+) {
+  const confirmed = registrations.filter((r) => r.eventId === event.id && r.status === 'CONFIRMED');
+  const plan = makeDraw({
+    format: 'POOLS_THEN_ELIMINATION',
+    ranked: toDrawEntries(confirmed, event.discipline),
+    poolCount: 2,
+    qualifiersPerPool: 2,
+    seedCount: null,
+    random: seededRandom(11),
+  });
+  const draw: Draw = {
+    eventId: event.id,
+    status: 'PUBLISHED',
+    seedCount: plan.seedCount,
+    pools: plan.pools,
+    bracket: plan.bracket,
+    excludedRegistrationIds: [],
+    createdAt: minutesAgo(400),
+    publishedAt: minutesAgo(390),
+  };
+  const matches = stampMatches(
+    generateEventMatches(
+      event,
+      draw,
+      nextNumber(existing, event.tournamentId),
+      () => `80000000-0000-4000-8000-${String(nextId()).padStart(12, '0')}`,
+    ),
+    minutesAgo(390),
+  );
+  const results = { ...TIED_POOL_A, ...STARTED_POOL_B };
+  Object.entries(results)
+    .sort(([a], [b]) => Number(a) - Number(b))
+    .forEach(([index, { winner, games }], order) => {
+      const match = matches[Number(index)];
+      const ended = minutesAgo(330 - order * 22);
+      Object.assign(match, {
+        status: 'FINISHED',
+        courtId: courts[2 + (order % 2)].id,
+        winner,
+        outcome: 'NORMAL',
+        score: { games: games.map(([a, b]) => ({ a, b })), winner },
+        startedAt: minutesAgo(350 - order * 22),
+        endedAt: ended,
+        updatedAt: ended,
+        stateVersion: 4,
+      } satisfies Partial<Match>);
+      advance(match, matches, [draw]);
+    });
+  return { draw, matches };
 }

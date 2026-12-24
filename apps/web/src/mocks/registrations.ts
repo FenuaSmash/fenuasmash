@@ -12,7 +12,7 @@ export const toPlayerSummary = (player: Player): PlayerSummary => ({
 });
 
 export function seedRegistrations(events: Event[], players: Player[]): Registration[] {
-  const [singles, , mixed] = events;
+  const [singles, , mixed, womenSingles] = events;
   let n = 0;
   const make = (
     event: Event,
@@ -41,5 +41,6 @@ export function seedRegistrations(events: Event[], players: Player[]): Registrat
     make(mixed, 18, 7, 'PENDING_PARTNER'),
     make(mixed, 20, null, 'LOOKING_FOR_PARTNER'),
     make(mixed, 9, null, 'LOOKING_FOR_PARTNER'),
+    ...[11, 13, 15, 17, 19, 21, 23, 25].map((i) => make(womenSingles, i, null, 'CONFIRMED')),
   ];
 }

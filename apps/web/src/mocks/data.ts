@@ -126,6 +126,24 @@ const events: Event[] = [
     qualifiersPerPool: null,
     parentEventId: null,
   },
+  {
+    id: '30000000-0000-4000-8000-000000000004',
+    tournamentId: tournaments[0].id,
+    name: 'Simple Dame',
+    discipline: 'WS',
+    categoryType: 'OPEN',
+    categoryLabel: null,
+    plannedDate: '2026-11-15T18:00:00.000Z',
+    plannedEndDate: null,
+    thirdPlaceMatch: false,
+    maxEntries: 16,
+    minBirthYear: null,
+    maxBirthYear: null,
+    poolCount: null,
+    poolSize: null,
+    qualifiersPerPool: null,
+    parentEventId: null,
+  },
 ];
 
 const registrations = seedRegistrations(events, players);
