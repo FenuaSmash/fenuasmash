@@ -944,6 +944,8 @@ export const en: Translation = {
     restHint: 'Between two matches of the same player. 20 min by the rules.',
     convocation: 'Call time',
     convocationHint: 'Before the first match of each player, usually 30 to 60 min.',
+    warmup: 'Warm-up',
+    warmupHint: 'Counted from the call to the court: 3 min under the rules.',
     capacity_one: 'With {{courts}} courts, about {{count}} match per hour.',
     capacity_other: 'With {{courts}} courts, about {{count}} matches per hour.',
     visibility: 'Public visibility of draws and schedule',
@@ -1042,6 +1044,7 @@ export const en: Translation = {
       restRange: 'Between 0 and 120 minutes.',
       durationRange: 'Between 10 and 120 minutes.',
       convocationRange: 'Between 0 and 120 minutes.',
+      warmupRange: 'Between 0 and 30 minutes.',
     },
   },
   public: {

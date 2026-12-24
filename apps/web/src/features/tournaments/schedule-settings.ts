@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { PublicVisibility, Tournament } from '@/api/models';
+import { DEFAULT_WARMUP_MINUTES } from '@/features/matches/status';
 import { key, type TranslationKey } from '@/i18n';
 
 export const PUBLIC_VISIBILITIES = [
@@ -25,6 +26,7 @@ export const scheduleSettingsSchema = z.object({
   minimumRestMinutes: minutes(0, 120, key('schedule.errors.restRange')),
   averageMatchMinutes: minutes(10, 120, key('schedule.errors.durationRange')),
   convocationLeadMinutes: minutes(0, 120, key('schedule.errors.convocationRange')),
+  warmupMinutes: minutes(0, 30, key('schedule.errors.warmupRange')),
   publicVisibility: z.enum(PUBLIC_VISIBILITIES),
 });
 
@@ -36,6 +38,7 @@ export function toScheduleSettingsValues(tournament: Tournament): ScheduleSettin
     averageMatchMinutes: tournament.averageMatchMinutes ?? SCHEDULE_DEFAULTS.averageMatchMinutes,
     convocationLeadMinutes:
       tournament.convocationLeadMinutes ?? SCHEDULE_DEFAULTS.convocationLeadMinutes,
+    warmupMinutes: tournament.warmupMinutes ?? DEFAULT_WARMUP_MINUTES,
     publicVisibility: tournament.publicVisibility ?? SCHEDULE_DEFAULTS.publicVisibility,
   };
 }

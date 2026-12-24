@@ -954,6 +954,8 @@ export const fr = {
     restHint: 'Entre deux matchs d’un même joueur. 20 min selon le règlement.',
     convocation: 'Convocation',
     convocationHint: 'Avant le premier match de chaque joueur, entre 30 et 60 min en général.',
+    warmup: 'Échauffement',
+    warmupHint: 'Compté à partir de l’appel sur le terrain : 3 min selon le règlement.',
     capacity_one: 'Avec {{courts}} terrains, environ {{count}} match par heure.',
     capacity_other: 'Avec {{courts}} terrains, environ {{count}} matchs par heure.',
     visibility: 'Visibilité publique des tableaux et de l’échéancier',
@@ -1054,6 +1056,7 @@ export const fr = {
       restRange: 'Entre 0 et 120 minutes.',
       durationRange: 'Entre 10 et 120 minutes.',
       convocationRange: 'Entre 0 et 120 minutes.',
+      warmupRange: 'Entre 0 et 30 minutes.',
     },
   },
   public: {

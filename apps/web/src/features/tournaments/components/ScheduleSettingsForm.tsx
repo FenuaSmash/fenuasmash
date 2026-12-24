@@ -72,7 +72,7 @@ export function ScheduleSettingsForm({
         <ErrorMessage>{errorMessage(updateTournament.error)}</ErrorMessage>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Field
           label={t('schedule.averageMatch')}
           error={errors.averageMatchMinutes?.message}
@@ -93,6 +93,13 @@ export function ScheduleSettingsForm({
           hint={t('schedule.convocationHint')}
         >
           {minutesInput('convocationLeadMinutes')}
+        </Field>
+        <Field
+          label={t('schedule.warmup')}
+          error={errors.warmupMinutes?.message}
+          hint={t('schedule.warmupHint')}
+        >
+          {minutesInput('warmupMinutes')}
         </Field>
       </div>
 
