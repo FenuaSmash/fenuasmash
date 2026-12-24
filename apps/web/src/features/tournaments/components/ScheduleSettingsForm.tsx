@@ -49,12 +49,15 @@ export function ScheduleSettingsForm({
     setSaved(true);
   };
 
-  const minutesInput = (name: Exclude<keyof ScheduleSettingsValues, 'publicVisibility'>) => (
+  const minutesInput = (
+    name: Exclude<keyof ScheduleSettingsValues, 'publicVisibility'>,
+    max = 120,
+  ) => (
     <div className="flex items-center gap-2">
       <input
         type="number"
         min={0}
-        max={120}
+        max={max}
         className={`${inputClass} mt-0 w-24 tabular-nums`}
         {...register(name, { valueAsNumber: true })}
       />
@@ -99,7 +102,7 @@ export function ScheduleSettingsForm({
           error={errors.warmupMinutes?.message}
           hint={t('schedule.warmupHint')}
         >
-          {minutesInput('warmupMinutes')}
+          {minutesInput('warmupMinutes', 30)}
         </Field>
       </div>
 
