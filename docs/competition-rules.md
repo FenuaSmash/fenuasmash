@@ -407,7 +407,7 @@ A walkover counts as won in straight games to zero (games to win × points per g
 - find a player by name or club: their call time (first planned match minus the call time setting) and their matches;
 - courts: the match on each court with its live score;
 - upcoming matches in schedule order, with planned time and court; results, newest first; filter by event.
-- draws, per event: each pool with its ranking (played, won, lost, games and points difference, qualifying places highlighted, ties decided by lot marked) and the knockout bracket with the score of each match, the sides still to come ("1st of pool A", "winner of match 7") and the third place match.
+- draws, per event: each pool with its ranking (played, won, lost, games and points won and lost with their difference, qualifying places highlighted, ties decided by lot marked) and the knockout bracket with the score of each match, the sides still to come ("1st of pool A", "winner of match 7") and the third place match.
 
 The admin Draws tab shows the same rankings and bracket below a published draw.
 

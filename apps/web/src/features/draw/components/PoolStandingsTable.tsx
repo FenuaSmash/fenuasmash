@@ -94,12 +94,22 @@ export function PoolStandingsTable({
                   <td className="px-1.5 py-1.5 text-right tabular-nums">{row.played}</td>
                   <td className="px-1.5 py-1.5 text-right font-medium tabular-nums">{row.won}</td>
                   <td className="px-1.5 py-1.5 text-right tabular-nums">{row.lost}</td>
-                  <td className="px-1.5 py-1.5 text-right tabular-nums">
-                    {signed(row.gamesWon - row.gamesLost)}
-                  </td>
-                  <td className="px-1.5 py-1.5 text-right tabular-nums">
-                    {signed(row.pointsWon - row.pointsLost)}
-                  </td>
+                  {(
+                    [
+                      [row.gamesWon, row.gamesLost],
+                      [row.pointsWon, row.pointsLost],
+                    ] as const
+                  ).map(([won, lost], index) => (
+                    <td
+                      key={index}
+                      className="px-1.5 py-1.5 text-right whitespace-nowrap tabular-nums"
+                    >
+                      <span className="block">
+                        {won}–{lost}
+                      </span>
+                      <span className="text-sable-500 block text-xs">{signed(won - lost)}</span>
+                    </td>
+                  ))}
                 </tr>
               );
             })}
