@@ -604,6 +604,37 @@ paths:
               schema: { $ref: '#/components/schemas/Match' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  /matches/{matchId}/officials:
+    parameters:
+      - $ref: '#/components/parameters/MatchId'
+    patch:
+      tags: [Matches]
+      operationId: updateMatchOfficials
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Name the umpire and the service judge of a match
+      description: |
+        Free names, not accounts; null or blank removes one. Any match not over
+        (`MATCH_ALREADY_OVER` for `FINISHED`, `WALKOVER` and `CANCELLED`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/MatchOfficialsRequest' }
+      responses:
+        '200':
+          description: The match
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Match' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # STATE_VERSION_CONFLICT, MATCH_ALREADY_OVER
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /matches/{matchId}/court:
     parameters:
       - $ref: '#/components/parameters/MatchId'
@@ -671,6 +702,8 @@ paths:
         | `CALLED` | `READY`, `WARMUP`, `CANCELLED`, `WALKOVER` |
         | `WARMUP` | `CALLED`, `IN_PROGRESS`, `CANCELLED`, `WALKOVER` |
         | `IN_PROGRESS` | `FINISHED` |
+        | `CALLED`, `WARMUP`, `IN_PROGRESS` | `AWAITING_SCORE` (planned) |
+        | `AWAITING_SCORE` | `FINISHED` (planned, with `games`) |
         | `FINISHED` | `IN_PROGRESS` (reopened, e.g. to undo the last point) |
         | `CANCELLED`, `WALKOVER` | none: final |
 
@@ -700,6 +733,14 @@ paths:
         **Score:** the point that wins the match makes it `FINISHED` by itself, and its
         undo puts it back `IN_PROGRESS` (`sendScoreEvents`). This operation is for the other
         cases, e.g. a retirement.
+
+        **Played, score later (planned):** `AWAITING_SCORE` is for a match played but not
+        scored, e.g. when the control desk needs its court for the next match. It frees the
+        court (another match can be called there) but keeps `courtId`, the court it was played
+        on, and sets `endedAt`: the rest of its players starts. Its winner does not move on yet.
+        It leaves `AWAITING_SCORE` only to `FINISHED`, with `games` (and `outcome`, and
+        `winner` for a retirement), checked like a score correction (`INVALID_SCORE`); the
+        winner then moves on as for any finished match. Organizers only: a tablet cannot use it.
 
         **Umpire tablet:** a tablet only moves a match on its own court
         (`MATCH_NOT_ON_TABLET_COURT`), and only to `WARMUP`, `IN_PROGRESS`, `FINISHED`, or
@@ -2034,6 +2075,7 @@ components:
         - INVALID_SCORE
         - SCORE_UNCHANGED
         - SCORE_CORRECTED
+        - MATCH_ALREADY_OVER
         # Clubs and players (planned)
         - CLUB_NAME_ALREADY_EXISTS
         - INVALID_CLUB
@@ -2244,6 +2286,13 @@ components:
           maximum: 120
           default: 30
           description: Players are called this long before their first match
+        warmupMinutes:
+          type: integer
+          minimum: 0
+          maximum: 30
+          default: 3
+          x-status: planned
+          description: Planned. Warm-up on the court, from the call of a match to its start
         publicVisibility:
           $ref: '#/components/schemas/PublicVisibility'
         competitionType: { $ref: '#/components/schemas/CompetitionType' }
@@ -2323,6 +2372,13 @@ components:
           maximum: 120
           default: 30
           description: Players are called this long before their first match
+        warmupMinutes:
+          type: integer
+          minimum: 0
+          maximum: 30
+          default: 3
+          x-status: planned
+          description: Planned. Warm-up on the court, from the call of a match to its start
         publicVisibility:
           $ref: '#/components/schemas/PublicVisibility'
         competitionType: { $ref: '#/components/schemas/CompetitionType' }
@@ -2501,13 +2557,15 @@ components:
     # ------------------------------------------------------------ Matches
     MatchStatus:
       type: string
-      enum: [SCHEDULED, READY, CALLED, WARMUP, IN_PROGRESS, FINISHED, CANCELLED, WALKOVER]
+      enum: [SCHEDULED, READY, CALLED, WARMUP, IN_PROGRESS, AWAITING_SCORE, FINISHED, CANCELLED, WALKOVER]
       description: |
         - `SCHEDULED`: to be played; a side may still be unknown.
         - `READY`: both sides are known and available, waiting for a court.
         - `CALLED`: the players are called to the court.
         - `WARMUP`: the players warm up on the court.
         - `IN_PROGRESS`: being played.
+        - `AWAITING_SCORE` (planned): played and off its court, its score still to enter (see
+          `changeMatchStatus`).
         - `FINISHED`: won on the court (`NORMAL`) or by retirement during the match (`RETIRED`).
         - `CANCELLED`: will not be played, without a winner (e.g. event cancelled).
         - `WALKOVER`: won by forfeit before the start: a side did not show up or withdrew.
@@ -2614,6 +2672,23 @@ components:
           type: [string, 'null']
           format: uuid
           description: Court in the schedule (the real court is `courtId`)
+        calledAt:
+          type: [string, 'null']
+          format: date-time
+          x-status: planned
+          description: |
+            Planned. When the match was last called to a court (`POST /matches/{matchId}/court`);
+            its warm-up lasts `Tournament.warmupMinutes` from then. Null before.
+        umpire:
+          type: [string, 'null']
+          maxLength: 100
+          x-status: planned
+          description: Planned. Name of the umpire (see `updateMatchOfficials`)
+        serviceJudge:
+          type: [string, 'null']
+          maxLength: 100
+          x-status: planned
+          description: Planned. Name of the service judge
 
     CreateMatchRequest:
       type: object
@@ -2624,6 +2699,18 @@ components:
           format: uuid
           description: Registration id; not checked until registrations are stored by the API
         sideB: { type: [string, 'null'], format: uuid }
+
+    MatchOfficialsRequest:
+      type: object
+      required: [stateVersion]
+      x-status: planned
+      properties:
+        stateVersion:
+          type: integer
+          minimum: 0
+          description: The `stateVersion` of the match as read by the client
+        umpire: { type: [string, 'null'], maxLength: 100 }
+        serviceJudge: { type: [string, 'null'], maxLength: 100 }
 
     ChangeMatchStatusRequest:
       type: object
@@ -2643,6 +2730,15 @@ components:
           type: [string, 'null']
           enum: [NORMAL, RETIRED, null]
           description: Required for `FINISHED`
+        games:
+          type: array
+          maxItems: 9
+          x-status: planned
+          description: |
+            Planned. Only with `FINISHED`, and required from `AWAITING_SCORE`: every game, in
+            order, which replaces the score of the match, with the rules of `correctScore`
+            (`INVALID_SCORE`). With `NORMAL`, `winner` must agree with the games.
+          items: { $ref: '#/components/schemas/GameScore' }
 
     # ------------------------------------------------------------ Scores
     ScoreEventType:

@@ -393,6 +393,8 @@ The whole event moves when the schedule is computed again; these settings are ke
 
 **Advancement**: when a match ends, its winner (and loser, for the third place match) fills the matches that wait for it. When every match of a pool is over, the pool ranking fills the "1st / 2nd of pool" sides. A match whose two sides are known becomes ready.
 
+**Control desk** (match day): the courts are tiles, green when free, orange during the warm-up (from the call, for the warm-up time of the tournament, 3 minutes by default; then the overrun is shown), red while the match is played, grey when disabled. Below, the matches to play in schedule order. A player is shown resting (red) until their last match ended at least the minimum rest ago, ready (green), or neither (a side still unknown, or a player on another court). The organizer drags a match onto a court, or picks the match then the court, to call it there: the application never calls a match by itself. Dropping a match on an occupied court asks first; on confirmation, the match on the court is marked "played, score to enter": it leaves the court, its players start their rest, and its score is entered later, which finishes it and moves its winner on. The umpire and the service judge of a match are names typed by the organizer.
+
 **Pool ranking** (BWF General Competition Regulations, on all the matches of the pool):
 1. most matches won;
 2. two entries tied: the winner of their match;
