@@ -13,9 +13,9 @@ type Outcome = CorrectScoreRequest['outcome'];
 type FormIssue = CorrectionIssue | { code: 'gameEmpty'; game: number };
 
 const toRows = (match: Match, rules: ScoringRules): Row[] => {
-  const games = match.score?.games ?? [];
-  if (games.length > 0) return games.map((g) => ({ a: String(g.a), b: String(g.b) }));
-  return Array.from({ length: rules.gamesToWin }, () => ({ a: '', b: '' }));
+  const games = (match.score?.games ?? []).map((g) => ({ a: String(g.a), b: String(g.b) }));
+  const missing = Math.max(0, rules.gamesToWin - games.length);
+  return [...games, ...Array.from({ length: missing }, () => ({ a: '', b: '' }))];
 };
 
 const scoreInputClass = `${inputClass} mt-0 w-16 text-center tabular-nums`;
@@ -24,6 +24,7 @@ export function ScoreCorrectionForm({
   match,
   labels,
   rules,
+  entry = false,
   pending,
   error,
   onSubmit,
@@ -32,6 +33,7 @@ export function ScoreCorrectionForm({
   match: Match;
   labels: MatchLabels;
   rules: ScoringRules;
+  entry?: boolean;
   pending: boolean;
   error: string | null;
   onSubmit: (input: Omit<CorrectScoreRequest, 'stateVersion'>) => void;
@@ -178,16 +180,18 @@ export function ScoreCorrectionForm({
         </fieldset>
       )}
 
-      <Field label={t('matches.correction.reason')}>
-        <textarea
-          rows={2}
-          maxLength={500}
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          placeholder={t('matches.correction.reasonPlaceholder')}
-          className={inputClass}
-        />
-      </Field>
+      {!entry && (
+        <Field label={t('matches.correction.reason')}>
+          <textarea
+            rows={2}
+            maxLength={500}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder={t('matches.correction.reasonPlaceholder')}
+            className={inputClass}
+          />
+        </Field>
+      )}
 
       {'winner' in checked && (
         <p className="text-lagon-800 text-sm">
@@ -202,7 +206,7 @@ export function ScoreCorrectionForm({
           {t('common.cancel')}
         </button>
         <Button type="submit" disabled={pending}>
-          {t('matches.correction.save')}
+          {entry ? t('matches.board.saveScore') : t('matches.correction.save')}
         </Button>
       </div>
     </form>

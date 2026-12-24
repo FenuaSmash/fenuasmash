@@ -5,6 +5,7 @@ import {
   canCall,
   courtTileState,
   matchesToPlay,
+  playsElsewhere,
   warmupMinutesLeft,
 } from './board';
 
@@ -54,6 +55,14 @@ describe('courtTileState', () => {
     expect(courtTileState(court(), late, 3, NOW)).toEqual({
       kind: 'warmup',
       remainingMs: -120_000,
+    });
+  });
+
+  it('never counts more than the warm-up time', () => {
+    const justCalled = match({ status: 'CALLED', calledAt: minutesAgo(-0.1) });
+    expect(courtTileState(court(), justCalled, 3, NOW)).toEqual({
+      kind: 'warmup',
+      remainingMs: 180_000,
     });
   });
 
@@ -119,6 +128,18 @@ describe('buildPlayerIndex', () => {
     const index = buildPlayerIndex(registrations, [], 20, NOW);
     expect(index.playersOf('pair').map((p) => p.id)).toEqual(['ana', 'cleo']);
     expect(index.playersOf(null)).toEqual([]);
+  });
+});
+
+describe('playsElsewhere', () => {
+  const registrations = [registration('rA', 'ana'), registration('rB', 'bea')];
+
+  it('tells a player on another court from one on the target court', () => {
+    const live = match({ id: 'live', sideB: 'rX', status: 'IN_PROGRESS', courtId: 'c2' });
+    const next = match({ id: 'next' });
+    const index = buildPlayerIndex(registrations, [live, next], 20, NOW);
+    expect(playsElsewhere(next, 'c1', index, [live, next])).toBe(true);
+    expect(playsElsewhere(next, 'c2', index, [live, next])).toBe(false);
   });
 });
 

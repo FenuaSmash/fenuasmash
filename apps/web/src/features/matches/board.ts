@@ -19,7 +19,8 @@ export function courtTileState(
   if (!match) return court.active ? { kind: 'free' } : { kind: 'disabled' };
   if (match.status === 'IN_PROGRESS') return { kind: 'playing' };
   const calledAt = Date.parse(match.calledAt ?? match.updatedAt);
-  return { kind: 'warmup', remainingMs: calledAt + warmupMinutes * MINUTE - now };
+  const warmup = warmupMinutes * MINUTE;
+  return { kind: 'warmup', remainingMs: Math.min(warmup, calledAt + warmup - now) };
 }
 
 export const warmupMinutesLeft = (remainingMs: number) =>
@@ -67,6 +68,19 @@ export function buildPlayerIndex(
     },
   };
 }
+
+export const playsElsewhere = (
+  match: Match,
+  courtId: string,
+  players: PlayerIndex,
+  matches: Match[],
+) =>
+  [...players.playersOf(match.sideA), ...players.playersOf(match.sideB)].some((player) => {
+    const state = players.state(player.id, match.id);
+    return (
+      state.kind === 'busy' && matches.find((m) => m.id === state.matchId)?.courtId !== courtId
+    );
+  });
 
 const TO_PLAY = ['SCHEDULED', 'READY'];
 
