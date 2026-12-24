@@ -139,14 +139,9 @@ export function seedPlay(events: Event[], registrations: Registration[], courts:
   Object.assign(live, {
     status: 'IN_PROGRESS',
     courtId: courts[0].id,
-    score: {
-      games: [
-        { a: 21, b: 19 },
-        { a: 8, b: 11 },
-      ],
-      winner: null,
-    },
-    startedAt: minutesAgo(18),
+    score: { games: [{ a: 3, b: 2 }], winner: null },
+    calledAt: minutesAgo(8),
+    startedAt: minutesAgo(4),
     updatedAt: minutesAgo(18),
     stateVersion: 3,
   } satisfies Partial<Match>);

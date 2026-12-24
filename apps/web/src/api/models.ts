@@ -26,6 +26,7 @@ export type Tournament = {
   forbiddenCombinations?: [Discipline, Discipline][];
   averageMatchMinutes?: number;
   convocationLeadMinutes?: number;
+  warmupMinutes?: number;
   publicVisibility?: PublicVisibility;
 };
 
@@ -245,6 +246,7 @@ export type MatchStatus =
   | 'CALLED'
   | 'WARMUP'
   | 'IN_PROGRESS'
+  | 'AWAITING_SCORE'
   | 'FINISHED'
   | 'CANCELLED'
   | 'WALKOVER';
@@ -275,6 +277,9 @@ export type Match = {
   plannedStartAt?: IsoDate | null;
   plannedCourtId?: string | null;
   score?: MatchScore | null;
+  calledAt?: IsoDate | null;
+  umpire?: string | null;
+  serviceJudge?: string | null;
 };
 export type GameScore = { a: number; b: number };
 export type MatchScore = { games: GameScore[]; winner: MatchSide | null };
@@ -318,6 +323,12 @@ export type ChangeMatchStatusRequest = {
   stateVersion: number;
   winner?: MatchSide | null;
   outcome?: 'NORMAL' | 'RETIRED' | null;
+  games?: GameScore[];
+};
+export type MatchOfficialsRequest = {
+  stateVersion: number;
+  umpire: string | null;
+  serviceJudge: string | null;
 };
 
 export type ScheduleStatus = 'NOT_GENERATED' | 'DRAFT' | 'PUBLISHED';

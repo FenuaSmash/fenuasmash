@@ -6,6 +6,7 @@ export const MATCH_STATUSES: MatchStatus[] = [
   'CALLED',
   'WARMUP',
   'IN_PROGRESS',
+  'AWAITING_SCORE',
   'FINISHED',
   'WALKOVER',
   'CANCELLED',
@@ -14,9 +15,10 @@ export const MATCH_STATUSES: MatchStatus[] = [
 export const TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
   SCHEDULED: ['READY', 'CANCELLED', 'WALKOVER'],
   READY: ['SCHEDULED', 'CALLED', 'CANCELLED', 'WALKOVER'],
-  CALLED: ['READY', 'WARMUP', 'CANCELLED', 'WALKOVER'],
-  WARMUP: ['CALLED', 'IN_PROGRESS', 'CANCELLED', 'WALKOVER'],
-  IN_PROGRESS: ['FINISHED'],
+  CALLED: ['READY', 'WARMUP', 'AWAITING_SCORE', 'CANCELLED', 'WALKOVER'],
+  WARMUP: ['CALLED', 'IN_PROGRESS', 'AWAITING_SCORE', 'CANCELLED', 'WALKOVER'],
+  IN_PROGRESS: ['FINISHED', 'AWAITING_SCORE'],
+  AWAITING_SCORE: ['FINISHED'],
   FINISHED: ['IN_PROGRESS'],
   CANCELLED: [],
   WALKOVER: [],
@@ -29,6 +31,7 @@ export const NEEDS_BOTH_SIDES = (status: MatchStatus) =>
 export const canMove = (from: MatchStatus, to: MatchStatus) => TRANSITIONS[from].includes(to);
 
 export const LIVE_REFRESH_MS = 5000;
+export const DEFAULT_WARMUP_MINUTES = 3;
 
 export const STATUS_CLASSES: Record<MatchStatus, string> = {
   SCHEDULED: 'bg-sable-100 text-sable-700',
@@ -36,6 +39,7 @@ export const STATUS_CLASSES: Record<MatchStatus, string> = {
   CALLED: 'bg-sunset-100 text-sunset-800',
   WARMUP: 'bg-sunset-100 text-sunset-800',
   IN_PROGRESS: 'bg-lagon-100 text-lagon-800',
+  AWAITING_SCORE: 'bg-hibiscus-100 text-hibiscus-800',
   FINISHED: 'bg-sable-200 text-sable-800',
   WALKOVER: 'bg-hibiscus-100 text-hibiscus-800',
   CANCELLED: 'bg-sable-100 text-sable-500 line-through',

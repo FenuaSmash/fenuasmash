@@ -895,6 +895,7 @@ export const fr = {
       CALLED: 'Appelé',
       WARMUP: 'Échauffement',
       IN_PROGRESS: 'En cours',
+      AWAITING_SCORE: 'Score à saisir',
       FINISHED: 'Terminé',
       CANCELLED: 'Annulé',
       WALKOVER: 'Forfait',
@@ -1078,6 +1079,7 @@ export const fr = {
       CALLED: 'Appelé',
       WARMUP: 'Échauffement',
       IN_PROGRESS: 'En cours',
+      AWAITING_SCORE: 'Joué',
       FINISHED: 'Terminé',
       CANCELLED: 'Annulé',
       WALKOVER: 'Forfait',
@@ -1132,6 +1134,7 @@ export const fr = {
     MATCH_NOT_FOUND: 'Match introuvable.',
     STATE_VERSION_CONFLICT:
       'Ce match a changé entre-temps : la liste vient d’être mise à jour, vérifiez et recommencez.',
+    MATCH_ALREADY_OVER: 'Ce match est terminé : ses arbitres ne peuvent plus changer.',
     MATCH_NOT_FINISHED: 'Seul le score d’un match terminé peut être corrigé.',
     INVALID_SCORE: 'Ce score ne respecte pas les règles de comptage du tournoi.',
     SCORE_UNCHANGED: 'Ce score est identique au score actuel : rien à corriger.',

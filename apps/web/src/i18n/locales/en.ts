@@ -885,6 +885,7 @@ export const en: Translation = {
       CALLED: 'Called',
       WARMUP: 'Warm-up',
       IN_PROGRESS: 'In progress',
+      AWAITING_SCORE: 'Score to enter',
       FINISHED: 'Finished',
       CANCELLED: 'Cancelled',
       WALKOVER: 'Walkover',
@@ -1066,6 +1067,7 @@ export const en: Translation = {
       CALLED: 'Called',
       WARMUP: 'Warm-up',
       IN_PROGRESS: 'Live',
+      AWAITING_SCORE: 'Played',
       FINISHED: 'Finished',
       CANCELLED: 'Cancelled',
       WALKOVER: 'Walkover',
@@ -1119,6 +1121,7 @@ export const en: Translation = {
     MATCH_NOT_FOUND: 'Match not found.',
     STATE_VERSION_CONFLICT:
       'This match changed in the meantime: the list was just updated, check it and try again.',
+    MATCH_ALREADY_OVER: 'This match is over: its officials can no longer change.',
     MATCH_NOT_FINISHED: 'Only the score of a finished match can be corrected.',
     INVALID_SCORE: 'This score does not follow the scoring rules of the tournament.',
     SCORE_UNCHANGED: 'This score is the same as the current one: nothing to correct.',

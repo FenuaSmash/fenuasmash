@@ -65,6 +65,7 @@ export const tournamentHandlers = [
     const tournament: Tournament = {
       averageMatchMinutes: 25,
       convocationLeadMinutes: 30,
+      warmupMinutes: 3,
       publicVisibility: 'ON_PUBLISH',
       ...body,
       id: crypto.randomUUID(),

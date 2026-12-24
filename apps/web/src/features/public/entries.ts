@@ -40,7 +40,9 @@ export function matchesOfEntry(matches: Match[], registrationId: string) {
 
 export function callTime(matches: Match[], leadMinutes: number) {
   const first = matches.find(
-    (m) => m.plannedStartAt && !['FINISHED', 'WALKOVER', 'CANCELLED'].includes(m.status),
+    (m) =>
+      m.plannedStartAt &&
+      !['AWAITING_SCORE', 'FINISHED', 'WALKOVER', 'CANCELLED'].includes(m.status),
   );
   if (!first?.plannedStartAt) return null;
   return {

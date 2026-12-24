@@ -5,6 +5,7 @@ import type {
   CourtAssignment,
   CreateMatchRequest,
   Match,
+  MatchOfficialsRequest,
   QueuedMatch,
   ScoreCorrection,
 } from '@/api/models';
@@ -117,5 +118,21 @@ export function useCorrectScore(tournamentId: string) {
       }),
     onSuccess: (_, { match }) => refreshAll(match),
     onError: (error, { match }) => (isConflict(error) ? refreshAll(match) : undefined),
+  });
+}
+
+export function useUpdateOfficials(tournamentId: string) {
+  const refresh = useRefreshMatches(tournamentId);
+  return useMutation({
+    mutationFn: ({
+      match,
+      ...input
+    }: Omit<MatchOfficialsRequest, 'stateVersion'> & { match: Match }) =>
+      api<Match>(`/matches/${match.id}/officials`, {
+        method: 'PATCH',
+        body: JSON.stringify({ ...input, stateVersion: match.stateVersion }),
+      }),
+    onSuccess: refresh,
+    onError: (error) => (isConflict(error) ? refresh() : undefined),
   });
 }

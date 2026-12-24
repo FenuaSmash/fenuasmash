@@ -3,8 +3,14 @@ import type {
   ChangeMatchStatusRequest,
   CreateMatchRequest,
   Match,
+  MatchOfficialsRequest,
   MatchStatus,
 } from '@/api/models';
+import {
+  DEFAULT_SCORING,
+  MAX_CORRECTION_GAMES,
+  validateCorrection,
+} from '@/features/matches/scoring';
 import { canMove, NEEDS_BOTH_SIDES, ON_COURT } from '@/features/matches/status';
 import { advance } from '../advance';
 import { tickLiveScores } from '../live-scores';
@@ -21,7 +27,7 @@ const byPlannedStart = (a: Match, b: Match) =>
 
 const tick = (tournamentId: string) => {
   const tournament = db.tournaments.find((t) => t.id === tournamentId);
-  if (tournament) tickLiveScores(tournament, db.matches, db.draws, db.courts);
+  if (tournament) tickLiveScores(tournament, db.matches, db.draws);
 };
 
 const matchesOf = (tournamentId: string) =>
@@ -137,6 +143,25 @@ export const matchHandlers = [
     return match ? HttpResponse.json(match) : notFound();
   }),
 
+  http.patch('/api/matches/:matchId/officials', async ({ params, request }) => {
+    await delay();
+    const match = findMatch(params.matchId);
+    if (!match) return notFound();
+    const body = (await request.json()) as Partial<MatchOfficialsRequest>;
+    const name = (value: unknown) =>
+      value === null || value === undefined || (typeof value === 'string' && value.length <= 100);
+    if (typeof body.stateVersion !== 'number' || !name(body.umpire) || !name(body.serviceJudge)) {
+      return problem(400, 'VALIDATION_FAILED', 'Invalid request');
+    }
+    if (body.stateVersion !== match.stateVersion) return versionConflict();
+    if (['FINISHED', 'WALKOVER', 'CANCELLED'].includes(match.status)) {
+      return problem(409, 'MATCH_ALREADY_OVER', 'The match is over');
+    }
+    match.umpire = body.umpire?.trim() || null;
+    match.serviceJudge = body.serviceJudge?.trim() || null;
+    return touch(match);
+  }),
+
   http.post('/api/matches/:matchId/court', async ({ params, request }) => {
     await delay();
     const match = findMatch(params.matchId);
@@ -161,6 +186,7 @@ export const matchHandlers = [
     }
     match.courtId = court.id;
     match.status = 'CALLED';
+    match.calledAt = new Date().toISOString();
     return touch(match);
   }),
 
@@ -173,6 +199,7 @@ export const matchHandlers = [
       stateVersion,
       winner = null,
       outcome = null,
+      games,
     } = (await request.json()) as ChangeMatchStatusRequest;
     if (stateVersion !== match.stateVersion) return versionConflict();
     if (status === 'CALLED' && match.status === 'READY') {
@@ -187,8 +214,29 @@ export const matchHandlers = [
     if (NEEDS_BOTH_SIDES(status) && (!match.sideA || !match.sideB)) {
       return problem(409, 'MATCH_SIDES_INCOMPLETE', 'Both sides are needed');
     }
+    const tournament = db.tournaments.find((t) => t.id === match.tournamentId);
+    if (games !== undefined && status !== 'FINISHED') {
+      return problem(400, 'INVALID_MATCH_RESULT', 'Games only come with FINISHED');
+    }
+    if (match.status === 'AWAITING_SCORE' && games === undefined) {
+      return problem(400, 'INVALID_MATCH_RESULT', 'The games of the match are needed');
+    }
+    let result = winner;
+    if (games !== undefined) {
+      if (!Array.isArray(games) || games.length > MAX_CORRECTION_GAMES || outcome === null) {
+        return problem(400, 'VALIDATION_FAILED', 'Invalid games');
+      }
+      const checked = validateCorrection(
+        games,
+        outcome,
+        winner,
+        tournament?.scoring ?? DEFAULT_SCORING,
+      );
+      if ('issue' in checked) return problem(400, 'INVALID_SCORE', 'The score breaks the rules');
+      result = checked.winner;
+    }
     const needsWinner = status === 'FINISHED' || status === 'WALKOVER';
-    if (needsWinner !== (winner !== null) || (status === 'FINISHED') !== (outcome !== null)) {
+    if (needsWinner !== (result !== null) || (status === 'FINISHED') !== (outcome !== null)) {
       return problem(400, 'INVALID_MATCH_RESULT', 'Invalid result for this status');
     }
     if (match.status === 'FINISHED' && match.courtId) {
@@ -199,14 +247,22 @@ export const matchHandlers = [
     }
 
     const now = new Date().toISOString();
-    const ending: MatchStatus[] = ['FINISHED', 'CANCELLED', 'WALKOVER'];
+    const ending: MatchStatus[] = ['AWAITING_SCORE', 'FINISHED', 'CANCELLED', 'WALKOVER'];
+    const wasAwaiting = match.status === 'AWAITING_SCORE';
     match.status = status;
-    match.winner = winner;
+    match.winner = result;
     match.outcome = status === 'WALKOVER' ? 'WALKOVER' : outcome;
+    if (games !== undefined) {
+      match.score = {
+        games: games.map(({ a, b }) => ({ a, b })),
+        winner: outcome === 'NORMAL' ? result : null,
+      };
+    }
     if (status === 'READY' || status === 'SCHEDULED') match.courtId = null;
     if (status === 'IN_PROGRESS') match.startedAt ??= now;
-    match.endedAt = ending.includes(status) ? now : null;
-    const tournament = db.tournaments.find((t) => t.id === match.tournamentId);
+    if (!(wasAwaiting && status === 'FINISHED')) {
+      match.endedAt = ending.includes(status) ? now : null;
+    }
     advance(match, db.matches, db.draws, tournament?.scoring);
     return touch(match);
   }),
