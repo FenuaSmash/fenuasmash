@@ -1684,8 +1684,9 @@ paths:
         `strength`); publishing creates **ties** instead of matches, placed and numbered the
         same way (`pool`, `round`, `bracketPosition`, `sourceA` / `sourceB` as `TieSource`),
         and each tie creates its matches at once, one per slot of `TeamRules.slots`, without
-        players (`listTieMatches`). Publishing the first draw of the tournament locks the team
-        rules.
+        players (`listTieMatches`). Team pools are a plain round robin, pools of 3 and 4
+        included: both teams of every pool tie are known at once. Publishing the first draw of
+        the tournament locks the team rules.
 
         The matches of the event are created, `SCHEDULED` (see `listEventMatches`):
         - each pool: everyone meets everyone once, spread over rounds so that nobody plays

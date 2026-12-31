@@ -126,6 +126,7 @@ The organizer can enter or change any line-up at any time, until the match conce
 
 - **Series and draw**: like individual events, with the teams instead of the registrations, sorted by strength. Only the teams that meet the team conditions are drawn, like confirmed registrations; the others are listed as left out. Club separation uses the club of the team.
 - Publishing the draw of a team event creates its **ties** (pools, then knockout, like matches) and, for each tie, one match per slot of the composition, without players until the line-ups are published.
+- In a team pool, every team meets every other once in a plain round robin, pools of 3 and 4 included: the two teams of every pool tie are known when the draw is published, so that the captains can prepare their line-ups. The fixed orders of individual pools of 3 and 4, where later matches depend on results, do not apply.
 - **Order**: fixed, or proposed from the rest times when the line-ups are published: the order that gives the most rest to the player with the least, with a warning for each player below the minimum rest. The organizer can change the order; in relay, the order is the composition.
 - **Match points**: each match is a normal match and gives 1 point to its winner (a walkover too). The team with more points wins the tie. A draw is possible with an even number of matches; in a knockout tie, a draw is decided by the games difference, then the points difference, then by the organizer.
 - **Relay**: see Relay Scoring. The team that reaches the final target wins the tie.
