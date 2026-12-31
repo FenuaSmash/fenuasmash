@@ -21,6 +21,7 @@ import {
 import { makeDraw } from '@/features/draw/algorithm';
 import type { SlotChoice } from '@/features/teams/lineup';
 import { teamStrength } from '@/features/teams/roster';
+import { layTie } from '@/features/schedule/tie-planner';
 import { createTies } from '@/features/teams/ties';
 import { seededRandom } from './matches';
 
@@ -382,8 +383,29 @@ export function seedTeamCup(
     tie.lineupB = status(tie.teamB?.id);
   }
   const matches: Match[] = created.matches;
+  for (const tie of ties) {
+    for (const placement of layTie(
+      tie,
+      Date.parse(tie.startsAt ?? now),
+      tie.plannedCourtIds,
+      matches.filter((m) => m.tieId === tie.id),
+      new Map(),
+      (tournament.averageMatchMinutes ?? 25) * 60_000,
+    )) {
+      const match = matches.find((m) => m.id === placement.matchId);
+      if (match) Object.assign(match, placement);
+    }
+  }
+  const schedule = {
+    tournamentId: tournament.id,
+    status: 'PUBLISHED' as const,
+    generatedAt: minutesFromNow(-24 * 60),
+    publishedAt: minutesFromNow(-24 * 60),
+    eventSettings: [],
+  };
 
   return {
+    schedule,
     tournament,
     courts,
     events: [event],

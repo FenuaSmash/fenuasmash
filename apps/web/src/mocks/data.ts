@@ -201,7 +201,7 @@ const schedules: {
   generatedAt: string | null;
   publishedAt: string | null;
   eventSettings: ScheduleEventSetting[];
-}[] = [];
+}[] = [cup.schedule];
 
 export const db = {
   organizations,

@@ -8,9 +8,12 @@ import type {
   Tie,
   UpdateTieRequest,
 } from '@/api/models';
+import { PLANNABLE } from '@/features/schedule/planner';
+import { layTie, slotPlayers } from '@/features/schedule/tie-planner';
 import { captainLock, lineupIssues, type SlotChoice } from '@/features/teams/lineup';
 import { db } from '../data';
 import type { LineupRecord } from '../team-tournament';
+import { layOutTie, proposeTieOrder, tieContext } from '../tie-schedule';
 import { accountFrom } from './auth';
 import { eventTeams } from './teams';
 import { problem } from './utils';
@@ -62,6 +65,21 @@ function placePlayers(tie: Tie) {
     if (match.status === 'SCHEDULED' && match.sideA && match.sideB) match.status = 'READY';
     match.updatedAt = new Date().toISOString();
   }
+  layOutTie(tie);
+}
+
+function slotTaken(tie: Tie, start: number, courtIds: string[]) {
+  const { matches, duration } = tieContext(tie);
+  return layTie(tie, start, courtIds, matches, slotPlayers(matches), duration).some((p) => {
+    const from = Date.parse(p.plannedStartAt);
+    return db.matches.some(
+      (m) =>
+        m.tieId !== tie.id &&
+        m.plannedStartAt &&
+        m.plannedCourtId === p.plannedCourtId &&
+        Math.abs(Date.parse(m.plannedStartAt) - from) < duration,
+    );
+  });
 }
 
 function checkLineup(tie: Tie, teamId: string, slots: SlotChoice[]): LineupIssue[] {
@@ -270,6 +288,8 @@ export const lineupHandlers = [
     }
     tie.lineupsPublishedAt = new Date().toISOString();
     placePlayers(tie);
+    proposeTieOrder(tie);
+    layOutTie(tie);
     return HttpResponse.json(tie);
   }),
 
@@ -279,18 +299,49 @@ export const lineupHandlers = [
     if (found.error) return found.error;
     const { tie } = found;
     const body = (await request.json()) as UpdateTieRequest;
-    if (body.startsAt !== undefined) {
-      const time = Date.parse(body.startsAt);
-      if (Number.isNaN(time)) {
-        return problem(400, 'VALIDATION_FAILED', 'Invalid start', [
-          { field: 'startsAt', message: 'invalid' },
+    const time = body.startsAt === undefined ? null : Date.parse(body.startsAt);
+    if (time !== null && Number.isNaN(time)) {
+      return problem(400, 'VALIDATION_FAILED', 'Invalid start', [
+        { field: 'startsAt', message: 'invalid' },
+      ]);
+    }
+    const { courts, courtCount } = tieContext(tie);
+    const courtIds = body.plannedCourtIds;
+    if (courtIds !== undefined) {
+      const limit = tieContext({ ...tie, maxCourts: body.maxCourts ?? tie.maxCourts }).courtCount;
+      if (
+        !Array.isArray(courtIds) ||
+        courtIds.length === 0 ||
+        courtIds.length > Math.max(limit, courtCount) ||
+        new Set(courtIds).size !== courtIds.length
+      ) {
+        return problem(400, 'VALIDATION_FAILED', 'Invalid courts', [
+          { field: 'plannedCourtIds', message: 'invalid' },
         ]);
       }
+      const chosen = courtIds.map((id) => courts.find((c) => c.id === id));
+      if (chosen.some((c) => !c)) return problem(404, 'COURT_NOT_FOUND', 'Court not found');
+      if (chosen.some((c) => !c?.active)) {
+        return problem(409, 'COURT_INACTIVE', 'The court is disabled');
+      }
+    }
+    const moving = time !== null || courtIds !== undefined;
+    if (moving && db.matches.some((m) => m.tieId === tie.id && !PLANNABLE.includes(m.status))) {
+      return problem(409, 'TIE_STARTED', 'A match of the tie is on a court or over');
+    }
+    const start = time ?? (tie.startsAt ? Date.parse(tie.startsAt) : null);
+    const nextCourts = courtIds ?? tie.plannedCourtIds;
+    if (moving && start !== null && nextCourts.length > 0 && slotTaken(tie, start, nextCourts)) {
+      return problem(409, 'COURTS_TAKEN', 'Another match is planned on these courts');
+    }
+    if (time !== null) {
       const minutes = rulesOf(tie)?.lineupDeadlineMinutes ?? 0;
       tie.startsAt = new Date(time).toISOString();
       tie.lineupDeadline = new Date(time - minutes * 60_000).toISOString();
     }
+    if (courtIds !== undefined) tie.plannedCourtIds = courtIds;
     if (body.maxCourts !== undefined) tie.maxCourts = body.maxCourts;
+    if (moving) layOutTie(tie);
     return HttpResponse.json(tie);
   }),
 ];

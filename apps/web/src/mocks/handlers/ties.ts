@@ -1,6 +1,8 @@
 import { delay, http, HttpResponse } from 'msw';
 import type { LineupPlayer, Tie, TieMatch } from '@/api/models';
+import { keptSlots, validOrder } from '@/features/schedule/tie-planner';
 import { db } from '../data';
+import { layOutTie, tieContext } from '../tie-schedule';
 import { accountFrom } from './auth';
 import { problem } from './utils';
 
@@ -87,5 +89,29 @@ export const tieHandlers = [
       })
       .sort((a, b) => tie.order.indexOf(a.slot) - tie.order.indexOf(b.slot));
     return HttpResponse.json(matches);
+  }),
+
+  http.put('/api/ties/:tieId/order', async ({ params, request }) => {
+    await delay();
+    const viewer = accountFrom(request);
+    if (!viewer) return problem(401, 'UNAUTHORIZED', 'Log in first');
+    if (viewer.role !== 'ADMIN' && viewer.role !== 'ORGANIZER') {
+      return problem(403, 'FORBIDDEN', 'Not allowed');
+    }
+    const tie = db.ties.find((t) => t.id === params.tieId);
+    if (!tie) return problem(404, 'TIE_NOT_FOUND', 'Tie not found');
+    const { relay, matches } = tieContext(tie);
+    if (relay) return problem(409, 'TIE_ORDER_FIXED', 'A relay plays in the composition order');
+    const body = (await request.json().catch(() => null)) as { slots?: unknown } | null;
+    const slots = Array.isArray(body?.slots) ? (body.slots as number[]) : [];
+    const { keep } = keptSlots(tie.order, matches);
+    if (!validOrder(slots, tie.order, keep)) {
+      return problem(400, 'INVALID_TIE_ORDER', 'Every match once, the started ones first', [
+        { field: 'slots', message: 'invalid' },
+      ]);
+    }
+    tie.order = slots;
+    layOutTie(tie);
+    return HttpResponse.json(tie);
   }),
 ];

@@ -532,4 +532,8 @@ export type LineupRequest = {
   submit?: boolean;
 };
 
-export type UpdateTieRequest = { startsAt?: IsoDate; maxCourts?: number | null };
+export type UpdateTieRequest = {
+  startsAt?: IsoDate;
+  maxCourts?: number | null;
+  plannedCourtIds?: string[];
+};

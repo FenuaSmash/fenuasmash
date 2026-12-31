@@ -8,7 +8,9 @@ import type {
 } from '@/api/models';
 import { scheduleNumbers } from '@/features/schedule/numbering';
 import { checkSchedule, PLANNABLE, planSchedule } from '@/features/schedule/planner';
+import { planTies, tieNumbers, tiePlannable } from '@/features/schedule/tie-planner';
 import { db } from '../data';
+import { refreshOrderWarnings } from '../tie-schedule';
 import { problem } from './utils';
 
 const MINUTE = 60_000;
@@ -88,6 +90,45 @@ function scheduleOf(tournamentId: string): Schedule | null {
   };
 }
 
+function planTeamTournament(
+  tournamentId: string,
+  courtNumber: (courtId: string | null) => number | null,
+) {
+  const input = inputOf(tournamentId);
+  if (!input) return;
+  const rules = db.teamRules.find((r) => r.tournamentId === tournamentId) ?? null;
+  const ties = db.ties.filter((t) => t.tournamentId === tournamentId);
+  for (const tie of ties.filter((t) => tiePlannable(t, input.matches))) {
+    tie.startsAt = null;
+    tie.lineupDeadline = null;
+    tie.plannedCourtIds = [];
+  }
+  const plan = planTies({
+    ...input,
+    ties,
+    rules,
+    eventSettings: stateOf(tournamentId).eventSettings,
+  });
+  for (const placement of plan.ties) {
+    const tie = ties.find((t) => t.id === placement.tieId);
+    if (!tie) continue;
+    tie.startsAt = placement.startsAt;
+    tie.plannedCourtIds = placement.courtIds;
+    tie.lineupDeadline = new Date(
+      Date.parse(placement.startsAt) - (rules?.lineupDeadlineMinutes ?? 0) * MINUTE,
+    ).toISOString();
+  }
+  for (const placement of plan.matches) {
+    const match = db.matches.find((m) => m.id === placement.matchId);
+    if (match) Object.assign(match, placement);
+  }
+  for (const [tieId, number] of tieNumbers(ties, input.matches, courtNumber)) {
+    const tie = ties.find((t) => t.id === tieId);
+    if (tie) tie.number = number;
+  }
+  for (const tie of ties) refreshOrderWarnings(tie);
+}
+
 const notFound = () => problem(404, 'TOURNAMENT_NOT_FOUND', 'Tournament not found');
 
 export const scheduleHandlers = [
@@ -129,15 +170,19 @@ export const scheduleHandlers = [
       match.plannedStartAt = null;
       match.plannedCourtId = null;
     }
-    for (const placement of planSchedule({
-      ...input,
-      eventSettings: stateOf(tournamentId).eventSettings,
-    })) {
-      const match = db.matches.find((m) => m.id === placement.matchId);
-      if (match) Object.assign(match, placement);
-    }
     const courtNumber = (courtId: string | null) =>
       input.courts.find((c) => c.id === courtId)?.number ?? null;
+    if (input.tournament.competitionType === 'TEAM') {
+      planTeamTournament(tournamentId, courtNumber);
+    } else {
+      for (const placement of planSchedule({
+        ...input,
+        eventSettings: stateOf(tournamentId).eventSettings,
+      })) {
+        const match = db.matches.find((m) => m.id === placement.matchId);
+        if (match) Object.assign(match, placement);
+      }
+    }
     for (const [matchId, number] of scheduleNumbers(input.matches, courtNumber)) {
       const match = db.matches.find((m) => m.id === matchId);
       if (match) match.number = number;
