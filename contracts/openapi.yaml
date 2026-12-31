@@ -1544,8 +1544,13 @@ paths:
       description: |
         Draws the `CONFIRMED` registrations of the event; the others are listed in
         `excludedRegistrationIds`. At least 3 confirmed registrations are needed
-        (`NOT_ENOUGH_ENTRIES`). Replaces the current draft. Missing settings use the event's
-        values (`poolCount`, `qualifiersPerPool`), then the defaults:
+        (`NOT_ENOUGH_ENTRIES`). Replaces the current draft.
+
+        **Team events (planned):** draws the teams of the event without `issues`, sorted by
+        strength (`strengthOverride`, else `strength`); the other teams are listed in
+        `excludedRegistrationIds`. Club separation uses the club of the team.
+
+        Missing settings use the event's values (`poolCount`, `qualifiersPerPool`), then the defaults:
         - `poolCount`: entries / 4, rounded, between 1 and 16. Pool sizes are derived: entries
           are split as evenly as possible (13 entries in 3 pools → 5, 4, 4), 3 to 8 per pool.
         - `qualifiersPerPool`: 2, less than the smallest pool.
@@ -4349,11 +4354,23 @@ components:
         seed: { type: [integer, 'null'], minimum: 1, description: Seed number; null if not seeded }
         points:
           type: [number, 'null']
-          description: Ranking points in the discipline (sum for a pair); null if unranked
-        player: { $ref: '#/components/schemas/PlayerSummary' }
+          description: |
+            Ranking points in the discipline (sum for a pair); null if unranked. Planned, team
+            events: the strength of the team (`strengthOverride`, else `strength`)
+        player:
+          description: Planned null in team events (see `team`)
+          oneOf:
+            - $ref: '#/components/schemas/PlayerSummary'
+            - type: 'null'
         partner:
           oneOf:
             - $ref: '#/components/schemas/PlayerSummary'
+            - type: 'null'
+        team:
+          x-status: planned
+          description: The team of a team event (`registrationId` is then its id); null otherwise
+          oneOf:
+            - $ref: '#/components/schemas/TeamRef'
             - type: 'null'
 
     Pool:
