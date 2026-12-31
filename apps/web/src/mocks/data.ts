@@ -12,6 +12,7 @@ import { clubs, players } from './people';
 import { seedPlay } from './matches';
 import { seedPreparation } from './preparation';
 import { seedRegistrations } from './registrations';
+import { seedTeamTournament } from './team-tournament';
 
 const now = '2026-10-28T00:00:00.000Z';
 
@@ -184,6 +185,8 @@ const tablets: Tablet[] = [
 
 const { draws, matches } = seedPlay(events, registrations, courts);
 const preparation = seedPreparation(tournaments[1], players);
+const team = seedTeamTournament(organizations[0].id, now);
+tournaments.push(team.tournament);
 const schedules: {
   tournamentId: string;
   status: ScheduleStatus;
@@ -195,8 +198,8 @@ const schedules: {
 export const db = {
   organizations,
   tournaments,
-  courts: [...courts, ...preparation.courts],
-  events: [...events, ...preparation.events],
+  courts: [...courts, ...preparation.courts, ...team.courts],
+  events: [...events, ...preparation.events, ...team.events],
   clubs,
   players,
   registrations: [...registrations, ...preparation.registrations],
@@ -205,4 +208,5 @@ export const db = {
   matches,
   schedules,
   scoreCorrections: [] as ScoreCorrection[],
+  teamRules: team.teamRules,
 };

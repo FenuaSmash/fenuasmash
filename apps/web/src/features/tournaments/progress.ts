@@ -6,7 +6,7 @@ export type StepId = 'prepare' | 'registrations' | 'draws' | 'schedule' | 'match
 export type StepState = 'done' | 'current' | 'todo' | 'soon';
 
 export type NextAction =
-  | { step: 'prepare'; kind: 'addCourts' | 'addEvents'; to: string }
+  | { step: 'prepare'; kind: 'addCourts' | 'setTeamRules' | 'addEvents'; to: string }
   | { step: 'registrations'; kind: 'register'; to: string; count: number }
   | { step: 'draws'; kind: 'runDraw' | 'publishDraw' | 'moveEntries'; to: string; event: string }
   | {
@@ -67,6 +67,7 @@ export type ProgressInput = {
   draws: Map<string, Draw | null>;
   matches: Match[];
   schedule: Schedule | null;
+  teamRulesMissing?: boolean;
 };
 
 export type StepSummary =
@@ -101,6 +102,7 @@ export function computeProgress({
   draws,
   matches,
   schedule,
+  teamRulesMissing = false,
 }: ProgressInput): Progress {
   const confirmed = new Map<string, number>();
   for (const r of registrations) {
@@ -112,7 +114,7 @@ export function computeProgress({
   const published = ready.filter((e) => draws.get(e.id)?.status === 'PUBLISHED');
   const live = matches.filter((m) => ON_COURT.includes(m.status)).length;
 
-  const prepareDone = activeCourts > 0 && events.length > 0;
+  const prepareDone = activeCourts > 0 && events.length > 0 && !teamRulesMissing;
   const registrationsDone = ready.length > 0;
   const drawsDone = ready.length > 0 && published.length === ready.length;
 
@@ -123,7 +125,9 @@ export function computeProgress({
   );
   let next: NextAction | null = null;
   if (activeCourts === 0) next = { step: 'prepare', kind: 'addCourts', to: 'settings' };
-  else if (events.length === 0) next = { step: 'prepare', kind: 'addEvents', to: 'events' };
+  else if (teamRulesMissing) {
+    next = { step: 'prepare', kind: 'setTeamRules', to: 'settings#team-rules' };
+  } else if (events.length === 0) next = { step: 'prepare', kind: 'addEvents', to: 'events' };
   else if (!registrationsDone) {
     const missing = playable.find((e) => (confirmed.get(e.id) ?? 0) < MIN_ENTRIES);
     next = {

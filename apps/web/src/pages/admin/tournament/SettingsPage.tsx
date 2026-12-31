@@ -8,6 +8,7 @@ import { useErrorMessage } from '@/lib/use-error-message';
 import { useTournament } from '@/features/tournaments/api';
 import { RulesForm } from '@/features/tournaments/components/RulesForm';
 import { ScheduleSettingsForm } from '@/features/tournaments/components/ScheduleSettingsForm';
+import { TeamRulesForm } from '@/features/teams/components/TeamRulesForm';
 
 export function SettingsPage() {
   const { t } = useTranslation();
@@ -29,6 +30,17 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+      {tournament.data?.competitionType === 'TEAM' && (
+        <section id="team-rules" className="space-y-4">
+          <div>
+            <h2 className="font-display text-lg font-semibold">{t('teams.rules.title')}</h2>
+            <p className="text-sable-600 text-sm">{t('teams.rules.hint')}</p>
+          </div>
+          <div className="rounded-lg bg-white p-6 shadow-sm">
+            <TeamRulesForm tournament={tournament.data} />
+          </div>
+        </section>
+      )}
       <section className="space-y-4">
         <div>
           <h2 className="font-display text-lg font-semibold">{t('schedule.title')}</h2>

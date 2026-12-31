@@ -14,6 +14,7 @@ import { registrationImportHandlers } from './registration-import';
 import { drawHandlers } from './draws';
 import { scoreCorrectionHandlers } from './score-corrections';
 import { seriesHandlers } from './series';
+import { teamHandlers } from './teams';
 export const handlers = [
   ...authHandlers,
   ...organizationHandlers,
@@ -31,4 +32,5 @@ export const handlers = [
   ...registrationImportHandlers,
   ...drawHandlers,
   ...seriesHandlers,
+  ...teamHandlers,
 ];
