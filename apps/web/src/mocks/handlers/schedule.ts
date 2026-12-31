@@ -6,6 +6,7 @@ import type {
   ScheduleMoveRequest,
   ScheduleStage,
 } from '@/api/models';
+import { scheduleNumbers } from '@/features/schedule/numbering';
 import { checkSchedule, PLANNABLE, planSchedule } from '@/features/schedule/planner';
 import { db } from '../data';
 import { problem } from './utils';
@@ -134,6 +135,12 @@ export const scheduleHandlers = [
     })) {
       const match = db.matches.find((m) => m.id === placement.matchId);
       if (match) Object.assign(match, placement);
+    }
+    const courtNumber = (courtId: string | null) =>
+      input.courts.find((c) => c.id === courtId)?.number ?? null;
+    for (const [matchId, number] of scheduleNumbers(input.matches, courtNumber)) {
+      const match = db.matches.find((m) => m.id === matchId);
+      if (match) match.number = number;
     }
     Object.assign(stateOf(tournamentId), {
       status: 'DRAFT',

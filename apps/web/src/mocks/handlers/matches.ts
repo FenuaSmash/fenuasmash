@@ -11,9 +11,15 @@ import {
   MAX_CORRECTION_GAMES,
   validateCorrection,
 } from '@/features/matches/scoring';
-import { canMove, NEEDS_BOTH_SIDES, ON_COURT } from '@/features/matches/status';
+import { bySchedule } from '@/features/matches/order';
+import {
+  canMove,
+  DEFAULT_WARMUP_MINUTES,
+  NEEDS_BOTH_SIDES,
+  NEEDS_GAMES,
+  ON_COURT,
+} from '@/features/matches/status';
 import { advance } from '../advance';
-import { tickLiveScores } from '../live-scores';
 import { db } from '../data';
 import { problem } from './utils';
 
@@ -21,14 +27,26 @@ const byRoundThenCreation = (a: Match, b: Match) =>
   (a.round ?? Number.MAX_SAFE_INTEGER) - (b.round ?? Number.MAX_SAFE_INTEGER) ||
   a.createdAt.localeCompare(b.createdAt);
 
-const byPlannedStart = (a: Match, b: Match) =>
-  (a.plannedStartAt ?? '\uffff').localeCompare(b.plannedStartAt ?? '\uffff') ||
-  (a.number ?? 0) - (b.number ?? 0);
+const courtNumber = (courtId: string | null) =>
+  db.courts.find((c) => c.id === courtId)?.number ?? null;
 
-const tick = (tournamentId: string) => {
-  const tournament = db.tournaments.find((t) => t.id === tournamentId);
-  if (tournament) tickLiveScores(tournament, db.matches, db.draws);
+const MINUTE = 60_000;
+
+const warmupEnd = (match: Match) => {
+  if (!match.calledAt) return null;
+  const tournament = db.tournaments.find((t) => t.id === match.tournamentId);
+  const warmup = tournament?.warmupMinutes ?? DEFAULT_WARMUP_MINUTES;
+  return Date.parse(match.calledAt) + warmup * MINUTE;
 };
+
+const settleStart = (match: Match, now = Date.now()) => {
+  if (!ON_COURT.includes(match.status) || match.startedAt) return;
+  const end = warmupEnd(match);
+  if (end !== null && end <= now) match.startedAt = new Date(end).toISOString();
+};
+
+const settleStarts = (tournamentId: string) =>
+  db.matches.filter((m) => m.tournamentId === tournamentId).forEach((m) => settleStart(m));
 
 const matchesOf = (tournamentId: string) =>
   db.matches.filter((m) => m.tournamentId === tournamentId).sort(byRoundThenCreation);
@@ -63,7 +81,7 @@ const versionConflict = () =>
 export const matchHandlers = [
   http.get('/api/tournaments/:tournamentId/matches', async ({ params, request }) => {
     await delay();
-    tick(String(params.tournamentId));
+    settleStarts(String(params.tournamentId));
     const statuses = new URL(request.url).searchParams.getAll('status');
     const matches = matchesOf(String(params.tournamentId));
     return HttpResponse.json(
@@ -119,15 +137,15 @@ export const matchHandlers = [
     return HttpResponse.json(
       matchesOf(tournamentId)
         .filter((m) => m.status === 'READY')
-        .sort(byPlannedStart)
+        .sort(bySchedule(courtNumber))
         .map((match) => ({ match, available: !sides(match).some((side) => busy.has(side)) })),
     );
   }),
 
   http.get('/api/tournaments/:tournamentId/court-assignments', async ({ params }) => {
     await delay();
-    tick(String(params.tournamentId));
     const tournamentId = String(params.tournamentId);
+    settleStarts(tournamentId);
     const playing = onCourt(tournamentId);
     return HttpResponse.json(
       db.courts
@@ -140,6 +158,7 @@ export const matchHandlers = [
   http.get('/api/matches/:matchId', async ({ params }) => {
     await delay();
     const match = findMatch(params.matchId);
+    if (match) settleStart(match);
     return match ? HttpResponse.json(match) : notFound();
   }),
 
@@ -176,8 +195,9 @@ export const matchHandlers = [
       return problem(400, 'INVALID_COURT', 'The court is not in the tournament of the match');
     }
     if (stateVersion !== match.stateVersion) return versionConflict();
-    if (match.status !== 'READY' && match.status !== 'CALLED') {
-      return problem(409, 'INVALID_STATUS_TRANSITION', 'Only a READY or CALLED match');
+    const moving = ON_COURT.includes(match.status);
+    if (match.status !== 'READY' && !moving) {
+      return problem(409, 'INVALID_STATUS_TRANSITION', 'Only a READY match or a match on court');
     }
     if (!court.active) return problem(409, 'COURT_INACTIVE', 'The court is disabled');
     if (courtTaken(match, court.id)) return problem(409, 'COURT_OCCUPIED', 'Court occupied');
@@ -185,8 +205,11 @@ export const matchHandlers = [
       return problem(409, 'SIDE_ON_ANOTHER_COURT', 'A side is on another court');
     }
     match.courtId = court.id;
-    match.status = 'CALLED';
-    match.calledAt = new Date().toISOString();
+    if (!moving) {
+      match.status = 'CALLED';
+      match.calledAt = new Date().toISOString();
+    }
+    settleStart(match);
     return touch(match);
   }),
 
@@ -218,7 +241,7 @@ export const matchHandlers = [
     if (games !== undefined && status !== 'FINISHED') {
       return problem(400, 'INVALID_MATCH_RESULT', 'Games only come with FINISHED');
     }
-    if (match.status === 'AWAITING_SCORE' && games === undefined) {
+    if (status === 'FINISHED' && NEEDS_GAMES.includes(match.status) && games === undefined) {
       return problem(400, 'INVALID_MATCH_RESULT', 'The games of the match are needed');
     }
     let result = winner;
@@ -258,8 +281,21 @@ export const matchHandlers = [
         winner: outcome === 'NORMAL' ? result : null,
       };
     }
-    if (status === 'READY' || status === 'SCHEDULED') match.courtId = null;
+    if (status === 'READY' || status === 'SCHEDULED') {
+      match.courtId = null;
+      match.calledAt = null;
+      match.startedAt = null;
+    }
     if (status === 'IN_PROGRESS') match.startedAt ??= now;
+    if (
+      (status === 'AWAITING_SCORE' || status === 'FINISHED') &&
+      !match.startedAt &&
+      match.calledAt
+    ) {
+      match.startedAt = new Date(
+        Math.min(warmupEnd(match) ?? Date.now(), Date.now()),
+      ).toISOString();
+    }
     if (!(wasAwaiting && status === 'FINISHED')) {
       match.endedAt = ending.includes(status) ? now : null;
     }
