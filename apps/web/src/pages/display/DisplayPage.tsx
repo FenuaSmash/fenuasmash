@@ -20,7 +20,7 @@ export function DisplayPage() {
   const tournament = useTournament(tournamentId);
   const assignments = useCourtAssignments(tournamentId);
   const queue = useMatchQueue(tournamentId);
-  const { labels, clubs } = usePublicLabels(tournamentId);
+  const { labels, clubs, ties } = usePublicLabels(tournamentId);
 
   if (!tournament.data) return <p className="text-3xl">{t('common.loading')}</p>;
 
@@ -54,6 +54,7 @@ export function DisplayPage() {
             assignment={assignment}
             labels={labels}
             clubs={clubs}
+            tie={ties.find((tie) => tie.id === assignment.match?.tieId)}
           />
         ))}
       </div>

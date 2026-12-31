@@ -1,19 +1,23 @@
 import { useTranslation } from 'react-i18next';
-import type { CourtAssignment } from '@/api/models';
+import type { CourtAssignment, Tie } from '@/api/models';
 import type { MatchLabels } from '@/features/matches/labels';
+import { useTiePlayerNames } from '../api';
 import { ScoreLine } from './ScoreLine';
 
 export function DisplayCourt({
   assignment,
   labels,
   clubs,
+  tie,
 }: {
   assignment: CourtAssignment;
   labels: MatchLabels;
   clubs: Map<string, string>;
+  tie?: Tie;
 }) {
   const { t } = useTranslation();
   const { court, match } = assignment;
+  const tiePlayers = useTiePlayerNames(match?.tieId ? match : null);
   const calling = match && (match.status === 'CALLED' || match.status === 'WARMUP');
 
   return (
@@ -40,6 +44,29 @@ export function DisplayCourt({
 
       {match ? (
         <div className="flex flex-1 flex-col justify-center gap-4">
+          {tie && (
+            <p className="flex items-center gap-3 text-2xl">
+              <span className="truncate">{tie.teamA?.name}</span>
+              <span
+                className="font-display bg-ocean-950 rounded-lg px-3 py-1 font-bold tabular-nums"
+                aria-label={t('teams.results.scoreLabel', { a: tie.pointsA, b: tie.pointsB })}
+              >
+                {tie.pointsA} – {tie.pointsB}
+              </span>
+              <span className="truncate">{tie.teamB?.name}</span>
+            </p>
+          )}
+          {match.relayTarget != null && (
+            <p className="text-sunset-200 text-xl font-semibold">
+              {match.relayStart
+                ? t('teams.results.relayFrom', {
+                    a: match.relayStart.a,
+                    b: match.relayStart.b,
+                    target: match.relayTarget,
+                  })
+                : t('teams.results.relayTarget', { target: match.relayTarget })}
+            </p>
+          )}
           {(['A', 'B'] as const).map((side) => {
             const id = side === 'A' ? match.sideA : match.sideB;
             const label = labels.side(match, side);
@@ -49,7 +76,7 @@ export function DisplayCourt({
                 match={match}
                 side={side}
                 name={label?.name ?? t('matches.unknownSide')}
-                club={id ? clubs.get(id) : undefined}
+                club={match.tieId ? tiePlayers(side) : id ? clubs.get(id) : undefined}
                 known={label?.known ?? false}
                 large
               />

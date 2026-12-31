@@ -3,6 +3,7 @@ import type { Match } from '@/api/models';
 import type { MatchLabels } from '@/features/matches/labels';
 import { durationMinutes } from '@/features/matches/times';
 import { formatDayTime, formatTime } from '@/lib/dates';
+import { useTiePlayerNames } from '../api';
 import { ScoreLine } from './ScoreLine';
 
 const STATUS_CLASSES: Partial<Record<Match['status'], string>> = {
@@ -28,6 +29,7 @@ export function PublicMatchCard({
   const court = labels.court(match.courtId ?? match.plannedCourtId ?? null);
   const round = labels.round(match);
   const statusClass = STATUS_CLASSES[match.status];
+  const tiePlayers = useTiePlayerNames(match.tieId ? match : null);
 
   const side = (which: 'A' | 'B') => {
     const id = which === 'A' ? match.sideA : match.sideB;
@@ -38,7 +40,7 @@ export function PublicMatchCard({
           match={match}
           side={which}
           name={label?.name ?? t('matches.unknownSide')}
-          club={id ? clubs.get(id) : undefined}
+          club={match.tieId ? tiePlayers(which) : id ? clubs.get(id) : undefined}
           known={label?.known ?? false}
         />
       </div>

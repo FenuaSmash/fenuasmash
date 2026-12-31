@@ -11,6 +11,8 @@ import { usePublicEntries, useLiveMatches, usePublicLabels } from '@/features/pu
 import { PlayerSearch } from '@/features/public/components/PlayerSearch';
 import { PublicMatchCard } from '@/features/public/components/PublicMatchCard';
 import { isPubliclyVisible } from '@/features/public/entries';
+import { TeamDrawProgress } from '@/features/teams/components/TeamDrawProgress';
+import { TieList } from '@/features/teams/components/TieList';
 import { useTournament } from '@/features/tournaments/api';
 import { SCHEDULE_DEFAULTS } from '@/features/tournaments/schedule-settings';
 import { formatDate } from '@/lib/dates';
@@ -35,7 +37,7 @@ export function LivePage() {
   const entries = usePublicEntries(tournamentId);
   const matches = useLiveMatches(tournamentId);
   const assignments = useCourtAssignments(tournamentId);
-  const { labels, clubs } = usePublicLabels(tournamentId);
+  const { labels, clubs, ties } = usePublicLabels(tournamentId);
 
   if (tournament.isPending) return <p className="text-sable-600">{t('common.loading')}</p>;
   if (tournament.isError) return <ErrorMessage>{errorMessage(tournament.error)}</ErrorMessage>;
@@ -50,8 +52,12 @@ export function LivePage() {
     .filter((m) => DONE.includes(m.status))
     .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));
 
-  const drawEvents = (events.data ?? []).filter((e) => hasPublishedDraw(all, e.id));
+  const team = tournament.data.competitionType === 'TEAM';
+  const drawEvents = (events.data ?? []).filter((e) =>
+    team ? ties.some((tie) => tie.eventId === e.id) : hasPublishedDraw(all, e.id),
+  );
   const drawEventId = drawEvents.find((e) => e.id === eventId)?.id ?? drawEvents[0]?.id ?? '';
+  const eventTies = ties.filter((tie) => tie.eventId === drawEventId);
 
   const setParam = (key: string, value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -161,7 +167,12 @@ export function LivePage() {
           )}
 
           {tab === 'draws' &&
-            (drawEventId ? (
+            (drawEventId && team ? (
+              <div key={drawEventId} className="space-y-4">
+                <TeamDrawProgress eventId={drawEventId} ties={eventTies} />
+                <TieList ties={eventTies} />
+              </div>
+            ) : drawEventId ? (
               <DrawProgress
                 key={drawEventId}
                 eventId={drawEventId}
