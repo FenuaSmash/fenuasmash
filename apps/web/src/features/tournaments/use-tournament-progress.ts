@@ -5,7 +5,7 @@ import { useEvents } from '@/features/events/api';
 import { tournamentMatchesQuery } from '@/features/matches/api';
 import { scheduleQuery } from '@/features/schedule/api';
 import { useTournamentRegistrations } from '@/features/registrations/api';
-import { useTeamRules } from '@/features/teams/api';
+import { teamsQuery, useTeamRules } from '@/features/teams/api';
 import { useTournament } from './api';
 import { computeProgress, drawableEvents } from './progress';
 
@@ -20,6 +20,9 @@ export function useTournamentProgress(tournamentId: string) {
   const schedule = useQuery(scheduleQuery(tournamentId));
   const playable = drawableEvents(events.data ?? []);
   const draws = useQueries({ queries: playable.map((event) => drawQuery(event.id)) });
+  const teams = useQueries({
+    queries: playable.map((event) => ({ ...teamsQuery(event.id), enabled: team })),
+  });
 
   if (
     !tournament.data ||
@@ -27,7 +30,8 @@ export function useTournamentProgress(tournamentId: string) {
     !courts.data ||
     !events.data ||
     !registrations.data ||
-    draws.some((d) => d.isPending)
+    draws.some((d) => d.isPending) ||
+    (team && teams.some((q) => q.isPending))
   ) {
     return null;
   }
@@ -40,5 +44,6 @@ export function useTournamentProgress(tournamentId: string) {
     matches: matches.data ?? [],
     schedule: schedule.data ?? null,
     teamRulesMissing: team && teamRules.data === null,
+    teams: team ? teams.flatMap((q) => q.data ?? []) : undefined,
   });
 }

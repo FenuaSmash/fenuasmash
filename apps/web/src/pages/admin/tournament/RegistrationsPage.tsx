@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router';
+import { Link, Navigate, useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import type { RegistrationStatus } from '@/api/models';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
@@ -102,6 +102,7 @@ export function RegistrationsPage() {
   const toggle = (id: string) =>
     setSelected((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
 
+  if (tournament.data?.competitionType === 'TEAM') return <Navigate to="../teams" replace />;
   if (events.isPending) return <p className="text-sable-600">{t('common.loading')}</p>;
   if (events.isError) return <ErrorMessage>{errorMessage(events.error)}</ErrorMessage>;
   if (events.data.length === 0) {

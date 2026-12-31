@@ -8,7 +8,8 @@ export function NextStepBanner({ next, here }: { next: NextAction; here: boolean
   const text = (() => {
     switch (next.kind) {
       case 'register':
-        return t('tournamentDetail.next.register', { count: next.count });
+      case 'createTeams':
+        return t(`tournamentDetail.next.${next.kind}`, { count: next.count });
       case 'runDraw':
       case 'publishDraw':
       case 'moveEntries':

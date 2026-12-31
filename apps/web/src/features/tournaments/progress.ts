@@ -1,4 +1,4 @@
-import type { Court, Draw, Event, Match, Registration, Schedule } from '@/api/models';
+import type { Court, Draw, Event, Match, Registration, Schedule, Team } from '@/api/models';
 import { MIN_EVENT_ENTRIES } from '@/features/draw/algorithm';
 import { ON_COURT } from '@/features/matches/status';
 
@@ -7,7 +7,7 @@ export type StepState = 'done' | 'current' | 'todo' | 'soon';
 
 export type NextAction =
   | { step: 'prepare'; kind: 'addCourts' | 'setTeamRules' | 'addEvents'; to: string }
-  | { step: 'registrations'; kind: 'register'; to: string; count: number }
+  | { step: 'registrations'; kind: 'register' | 'createTeams'; to: string; count: number }
   | { step: 'draws'; kind: 'runDraw' | 'publishDraw' | 'moveEntries'; to: string; event: string }
   | {
       step: 'schedule';
@@ -50,7 +50,7 @@ export const STEPS: { id: StepId; pages: StepPage[] }[] = [
 
 export const STEP_PATHS: Record<StepId, string[]> = {
   prepare: ['settings', 'events'],
-  registrations: ['registrations'],
+  registrations: ['registrations', 'teams'],
   draws: ['distribution', 'draws'],
   schedule: ['schedule'],
   matchday: ['matches', 'scores', 'tablets'],
@@ -68,11 +68,12 @@ export type ProgressInput = {
   matches: Match[];
   schedule: Schedule | null;
   teamRulesMissing?: boolean;
+  teams?: Team[];
 };
 
 export type StepSummary =
   | { step: 'prepare'; courts: number; events: number }
-  | { step: 'registrations'; entries: number }
+  | { step: 'registrations'; entries: number; teams: boolean }
   | { step: 'draws'; published: number; total: number }
   | { step: 'schedule'; status: Schedule['status'] | null; planned: number }
   | { step: 'matchday'; live: number; total: number };
@@ -82,6 +83,7 @@ export type Progress = {
   summaries: StepSummary[];
   next: NextAction | null;
   drawableEventIds: string[];
+  teamCompetition: boolean;
 };
 
 export function stepOf(path: string): StepId {
@@ -89,6 +91,9 @@ export function stepOf(path: string): StepId {
   const found = (Object.keys(STEP_PATHS) as StepId[]).find((id) => STEP_PATHS[id].includes(first));
   return found ?? 'prepare';
 }
+
+export const stepPath = (id: StepId, teamCompetition: boolean) =>
+  teamCompetition && id === 'registrations' ? 'teams' : STEP_PATHS[id][0];
 
 export function drawableEvents(events: Event[]) {
   const parents = new Set(events.map((e) => e.parentEventId).filter((id) => id !== null));
@@ -103,10 +108,23 @@ export function computeProgress({
   matches,
   schedule,
   teamRulesMissing = false,
+  teams,
 }: ProgressInput): Progress {
+  const teamCompetition = teams !== undefined;
   const confirmed = new Map<string, number>();
-  for (const r of registrations) {
-    if (r.status === 'CONFIRMED') confirmed.set(r.eventId, (confirmed.get(r.eventId) ?? 0) + 1);
+  const entries = new Map<string, number>();
+  const count = (map: Map<string, number>, eventId: string) =>
+    map.set(eventId, (map.get(eventId) ?? 0) + 1);
+  if (teams) {
+    for (const team of teams) {
+      count(entries, team.eventId);
+      if (team.issues.length === 0) count(confirmed, team.eventId);
+    }
+  } else {
+    for (const r of registrations) {
+      count(entries, r.eventId);
+      if (r.status === 'CONFIRMED') count(confirmed, r.eventId);
+    }
   }
   const activeCourts = courts.filter((c) => c.active).length;
   const playable = drawableEvents(events);
@@ -118,8 +136,6 @@ export function computeProgress({
   const registrationsDone = ready.length > 0;
   const drawsDone = ready.length > 0 && published.length === ready.length;
 
-  const entries = new Map<string, number>();
-  for (const r of registrations) entries.set(r.eventId, (entries.get(r.eventId) ?? 0) + 1);
   const underfilled = playable.find(
     (e) => (confirmed.get(e.id) ?? 0) < MIN_ENTRIES && (entries.get(e.id) ?? 0) > 0,
   );
@@ -130,10 +146,11 @@ export function computeProgress({
   } else if (events.length === 0) next = { step: 'prepare', kind: 'addEvents', to: 'events' };
   else if (!registrationsDone) {
     const missing = playable.find((e) => (confirmed.get(e.id) ?? 0) < MIN_ENTRIES);
+    const page = stepPath('registrations', teamCompetition);
     next = {
       step: 'registrations',
-      kind: 'register',
-      to: missing ? `registrations?event=${missing.id}` : 'registrations',
+      kind: teamCompetition ? 'createTeams' : 'register',
+      to: missing ? `${page}?event=${missing.id}` : page,
       count: playable.length,
     };
   } else if (underfilled) {
@@ -186,11 +203,13 @@ export function computeProgress({
     states,
     next,
     drawableEventIds: ready.map((e) => e.id),
+    teamCompetition,
     summaries: [
       { step: 'prepare', courts: activeCourts, events: events.length },
       {
         step: 'registrations',
-        entries: registrations.filter((r) => r.status === 'CONFIRMED').length,
+        entries: [...confirmed.values()].reduce((sum, n) => sum + n, 0),
+        teams: teamCompetition,
       },
       { step: 'draws', published: published.length, total: ready.length },
       {

@@ -2,7 +2,7 @@ import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Tick02Icon } from '@hugeicons/core-free-icons';
 import { Icon } from '@/components/ui/Icon';
-import { STEP_PATHS, STEPS, type Progress, type StepId, type StepSummary } from '../progress';
+import { stepPath, STEPS, type Progress, type StepId, type StepSummary } from '../progress';
 
 function SummaryText({ summary }: { summary: StepSummary }) {
   const { t } = useTranslation();
@@ -15,7 +15,14 @@ function SummaryText({ summary }: { summary: StepSummary }) {
         </>
       );
     case 'registrations':
-      return <>{t('tournamentDetail.summary.entries', { count: summary.entries })}</>;
+      return (
+        <>
+          {t(
+            summary.teams ? 'tournamentDetail.summary.teams' : 'tournamentDetail.summary.entries',
+            { count: summary.entries },
+          )}
+        </>
+      );
     case 'draws':
       return (
         <>
@@ -73,7 +80,9 @@ export function TournamentSteps({
                 {state === 'done' ? <Icon icon={Tick02Icon} size={14} /> : index + 1}
               </span>
               <span className="text-sm font-medium whitespace-nowrap">
-                {t(`tournamentDetail.steps.${id}`)}
+                {progress?.teamCompetition && id === 'registrations'
+                  ? t('tournamentDetail.steps.teams')
+                  : t(`tournamentDetail.steps.${id}`)}
               </span>
             </span>
             <span className="text-sable-600 mt-1 block truncate text-xs">
@@ -93,7 +102,7 @@ export function TournamentSteps({
               </div>
             ) : (
               <Link
-                to={STEP_PATHS[id][0]}
+                to={stepPath(id, progress?.teamCompetition ?? false)}
                 aria-current={active ? 'step' : undefined}
                 className={`${base} hover:border-lagon-400`}
               >

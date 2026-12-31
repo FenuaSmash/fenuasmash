@@ -8,6 +8,7 @@ export const queryKeys = {
   tournament: (tournamentId: string) => ['tournaments', tournamentId] as const,
   courts: (tournamentId: string) => ['tournaments', tournamentId, 'courts'] as const,
   teamRules: (tournamentId: string) => ['tournaments', tournamentId, 'team-rules'] as const,
+  teams: (eventId: string) => ['events', eventId, 'teams'] as const,
   tablets: (tournamentId: string) => ['tournaments', tournamentId, 'tablets'] as const,
   matches: (tournamentId: string) => ['tournaments', tournamentId, 'matches'] as const,
   scoreCorrections: (matchId: string) => ['matches', matchId, 'score-corrections'] as const,

@@ -17,6 +17,7 @@ import { EventsPage } from '@/pages/admin/tournament/EventsPage';
 import { CreateEventPage } from '@/pages/admin/tournament/CreateEventPage';
 import { EditEventPage } from '@/pages/admin/tournament/EditEventPage';
 import { RegistrationsPage } from '@/pages/admin/tournament/RegistrationsPage';
+import { TeamsPage } from '@/pages/admin/tournament/TeamsPage';
 import { ImportRegistrationsPage } from '@/pages/admin/tournament/ImportRegistrationsPage';
 import { DrawsPage } from '@/pages/admin/tournament/DrawsPage';
 import { TabletsPage } from '@/pages/admin/tournament/TabletsPage';
@@ -53,6 +54,7 @@ export const router = createBrowserRouter([
               { path: 'events/new', element: <CreateEventPage /> },
               { path: 'events/:eventId', element: <EditEventPage /> },
               { path: 'registrations', element: <RegistrationsPage /> },
+              { path: 'teams', element: <TeamsPage /> },
               { path: 'registrations/import', element: <ImportRegistrationsPage /> },
               { path: 'distribution', element: <DistributionPage /> },
               { path: 'draws', element: <DrawsPage /> },
