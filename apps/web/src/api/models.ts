@@ -24,6 +24,7 @@ export type Tournament = {
   scoring?: ScoringRules;
   disciplines?: Discipline[];
   forbiddenCombinations?: [Discipline, Discipline][];
+  relayStep?: number | null;
   averageMatchMinutes?: number;
   convocationLeadMinutes?: number;
   warmupMinutes?: number;
@@ -114,6 +115,42 @@ export type Court = {
 export type CompetitionType = 'INDIVIDUAL' | 'TEAM';
 export type DrawFormat = 'SINGLE_ELIMINATION' | 'POOLS_THEN_ELIMINATION' | 'SINGLE_POOL';
 export type PlayMode = 'SETS' | 'RELAY';
+
+export type TeamRosterRule = 'ANY_CLUB' | 'TEAM_CLUB';
+export type TieMatchOrder = 'FIXED' | 'REST';
+export type TieBreak =
+  'HEAD_TO_HEAD' | 'MATCHES_DIFFERENCE' | 'GAMES_DIFFERENCE' | 'POINTS_DIFFERENCE';
+
+export type TiePoints = { win: number; draw: number; loss: number; forfeit: number };
+
+export type TieSlot = { slot: number; discipline: Discipline; label: string };
+
+export type TeamRules = {
+  tournamentId: string;
+  minPlayers: number;
+  maxPlayers: number;
+  minWomen: number;
+  minMen: number;
+  maxWomen: number | null;
+  maxMen: number | null;
+  slots: TieSlot[];
+  maxMatchesPerPlayer: number | null;
+  strengthOrder: boolean;
+  lineupDeadlineMinutes: number;
+  rosterRule: TeamRosterRule;
+  disciplineGenders: boolean;
+  forbiddenCombinations: [Discipline, Discipline][];
+  matchOrder: TieMatchOrder;
+  simultaneousMatches: boolean;
+  maxCourtsPerTie: number | null;
+  tiePoints: TiePoints;
+  tieBreaks: TieBreak[];
+  locked: boolean;
+};
+
+export type TeamRulesRequest = Omit<TeamRules, 'tournamentId' | 'slots' | 'locked'> & {
+  slots: Discipline[];
+};
 
 export type ScoringRules = {
   gamesToWin: number;

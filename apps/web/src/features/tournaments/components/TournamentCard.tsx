@@ -15,7 +15,14 @@ const linkClass = 'inline-flex items-center gap-1 text-lagon-700 hover:underline
 export function TournamentCard({ tournament }: { tournament: Tournament }) {
   return (
     <article className="border-sable-200 rounded-lg border bg-white p-4 shadow-sm">
-      <h2 className="font-display font-semibold">{tournament.name}</h2>
+      <h2 className="font-display flex flex-wrap items-center gap-2 font-semibold">
+        {tournament.name}
+        {tournament.competitionType === 'TEAM' && (
+          <span className="bg-ocean-100 text-ocean-800 rounded px-2 py-0.5 font-sans text-xs font-medium">
+            {t('tournaments.teamBadge')}
+          </span>
+        )}
+      </h2>
       <p className="text-sable-600 mt-1 flex items-center gap-1.5 text-sm">
         <Icon icon={Calendar03Icon} size={16} />
         Du {formatDate(tournament.startsAt)} au {formatDate(tournament.endsAt)}

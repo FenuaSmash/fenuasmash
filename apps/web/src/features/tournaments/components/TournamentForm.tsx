@@ -62,6 +62,10 @@ export function TournamentForm({
           field: 'rules.scoring.pointCap',
           message: key('rules.errors.pointCapRange'),
         },
+        INVALID_RELAY_SETTINGS: {
+          field: 'rules.relayStep',
+          message: key('rules.errors.relayStepRange'),
+        },
       });
       if (!shownOnField) setFormError(error instanceof Error ? error : new Error(String(error)));
     }

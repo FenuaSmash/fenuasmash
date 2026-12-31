@@ -1,6 +1,14 @@
 import { delay, http, HttpResponse } from 'msw';
 import { db } from '../data';
 import type { Tournament } from '@/api/models';
+import { problem } from './utils';
+
+const invalidRelay = (t: Partial<Tournament>) =>
+  t.playMode === 'RELAY' &&
+  (t.competitionType !== 'TEAM' ||
+    !Number.isInteger(t.relayStep) ||
+    (t.relayStep ?? 0) < 1 ||
+    (t.relayStep ?? 0) >= (t.scoring?.pointsToWin ?? 0));
 
 export const tournamentHandlers = [
   http.get('/api/tournaments', async () => {
@@ -43,6 +51,10 @@ export const tournamentHandlers = [
       );
     }
 
+    if (invalidRelay({ ...tournament, ...body })) {
+      return problem(400, 'INVALID_RELAY_SETTINGS', 'relayStep must be between 1 and pointsToWin');
+    }
+
     Object.assign(tournament, body, { updatedAt: new Date().toISOString() });
     return HttpResponse.json(tournament);
   }),
@@ -59,6 +71,10 @@ export const tournamentHandlers = [
         { code: 'INVALID_ORGANIZATION', detail: 'Organization not found' },
         { status: 400 },
       );
+    }
+
+    if (invalidRelay(body)) {
+      return problem(400, 'INVALID_RELAY_SETTINGS', 'relayStep must be between 1 and pointsToWin');
     }
 
     const now = new Date().toISOString();

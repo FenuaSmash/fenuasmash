@@ -27,6 +27,7 @@ export const fr = {
     backToAdmin: "Retour à l'administration",
   },
   tournaments: {
+    teamBadge: 'Par équipes',
     title: 'Tournois',
     new: 'Nouveau tournoi',
     manage: 'Gérer',
@@ -97,6 +98,7 @@ export const fr = {
       go: 'Y aller',
       addCourts: 'ajoutez les terrains du gymnase.',
       addEvents: 'créez les tableaux du tournoi.',
+      setTeamRules: 'fixez les règles des équipes et la composition d’une rencontre.',
       register_one: 'aucun tableau n’a encore 3 inscrits confirmés : inscrivez les joueurs.',
       register_other:
         'aucun des {{count}} tableaux n’a encore 3 inscrits confirmés : inscrivez les joueurs.',
@@ -210,6 +212,30 @@ export const fr = {
     },
   },
   rules: {
+    competitionType: 'Type de compétition',
+    competitionTypes: { INDIVIDUAL: 'Individuelle', TEAM: 'Par équipes' },
+    competitionTypeHints: {
+      INDIVIDUAL: 'Simples et doubles : chaque joueur ou paire s’inscrit dans un tableau.',
+      TEAM: 'Interclubs : des équipes se rencontrent, chaque rencontre est faite de plusieurs matchs.',
+    },
+    competitionTypeLocked: 'Choisi à la création du tournoi.',
+    playMode: 'Mode de score des rencontres',
+    playModes: { SETS: 'Points par match', RELAY: 'Relais (ronde à l’italienne)' },
+    playModeHints: {
+      SETS: 'Chaque match se joue normalement et rapporte 1 point à son vainqueur ; l’équipe qui a le plus de points gagne la rencontre.',
+      RELAY:
+        'Un seul score pour toute la rencontre : chaque match reprend au score du précédent, jusqu’au palier suivant.',
+    },
+    relayScoring: 'Score du relais',
+    relayScoringHint:
+      'Le match 1 se joue jusqu’au premier palier, le match 2 reprend jusqu’au palier suivant, le dernier jusqu’au score final.',
+    matchScoringHint: 'Les règles de chaque match d’une rencontre.',
+    relayStep: 'Palier',
+    relayTarget: 'Score final',
+    relayTwoPointLead: '2 points d’écart au score final',
+    relayTwoPointLeadHint: 'Décoché : la première équipe à atteindre le score final gagne.',
+    relayPointCapHint: 'Score maximum auquel la rencontre s’arrête, même sans 2 points d’écart.',
+    teamDisciplinesHint: 'Celles qui peuvent composer une rencontre.',
     title: 'Règles du tournoi',
     hint: 'Communes à tous les tableaux. Pré-remplies avec les règles officielles, modifiables ensuite dans Paramètres.',
     settingsHint:
@@ -241,6 +267,8 @@ export const fr = {
     saving: 'Enregistrement…',
     saved: 'Règles enregistrées',
     errors: {
+      relayPointCapRange: 'Entre le score final et 50',
+      relayStepRange: 'Entre 1 et le score final moins 1',
       numberExpected: 'Indiquez un nombre',
       integerExpected: 'Nombre entier attendu',
       gamesToWinRange: 'Entre 1 et 3',
@@ -1227,6 +1255,10 @@ export const fr = {
     },
   },
   apiErrors: {
+    NOT_A_TEAM_COMPETITION: 'Ce tournoi n’est pas une compétition par équipes.',
+    TEAM_RULES_LOCKED: 'Un tirage est publié : les règles des équipes ne peuvent plus changer.',
+    TEAM_RULES_NOT_FOUND: 'Les règles des équipes ne sont pas encore fixées.',
+    INVALID_RELAY_SETTINGS: 'Le palier du relais doit être inférieur au score final.',
     NO_MATCHES_TO_SCHEDULE: 'Aucun match à planifier : publiez d’abord un tirage.',
     NO_ACTIVE_COURT: 'Activez au moins un terrain.',
     SCHEDULE_NOT_GENERATED: 'Calculez d’abord l’échéancier.',
@@ -1300,6 +1332,103 @@ export const fr = {
     PARTNER_UNRESOLVED:
       'Partenaire introuvable : inscrit en recherche de partenaire, à compléter à la main.',
     CLUB_CITY_REQUIRED: 'Nouveau club sans ville.',
+  },
+  teams: {
+    rules: {
+      title: 'Règles des équipes',
+      hint: 'Taille des équipes, composition d’une rencontre, règles de composition et classement. Modifiables jusqu’à la publication du premier tirage.',
+      locked: 'Un tirage du tournoi est publié : les règles des équipes ne peuvent plus changer.',
+      notSaved:
+        'Pas encore enregistrées : voici les règles proposées par défaut (interclubs FFBaD).',
+      size: 'Taille des équipes',
+      genderModes: { MIXED: 'Équipes mixtes', SINGLE: 'Un seul genre' },
+      minWomen: 'Femmes min.',
+      maxWomen: 'Femmes max.',
+      minMen: 'Hommes min.',
+      maxMen: 'Hommes max.',
+      minPlayers: 'Joueurs min.',
+      maxPlayers: 'Joueurs max.',
+      neededMixed: 'Une rencontre demande au moins {{women}} femmes et {{men}} hommes.',
+      neededPlayers_one: 'Une rencontre demande au moins {{count}} joueur.',
+      neededPlayers_other: 'Une rencontre demande au moins {{count}} joueurs.',
+      minimumShort: 'Une équipe au minimum ne pourra pas jouer toute la rencontre.',
+      rosterRule: 'Joueurs des équipes',
+      rosterRuleHint: 'Qui peut être inscrit dans une équipe.',
+      rosterRules: {
+        TEAM_CLUB: 'Seulement les joueurs du club de l’équipe',
+        ANY_CLUB: 'Tous les joueurs, quel que soit leur club',
+      },
+      composition: 'Composition d’une rencontre',
+      compositionHint:
+        'Les matchs d’une rencontre, dans leur ordre. Une discipline présente plusieurs fois est numérotée (SH1, SH2).',
+      compositionRelayHint:
+        'Les matchs du relais, dans leur ordre de jeu, avec le score jusqu’auquel chacun se joue.',
+      slotDiscipline: 'Discipline du match {{number}}',
+      relayUpTo: 'jusqu’à {{points}}',
+      addSlot: 'Ajouter un match',
+      playing: 'Déroulement',
+      relayPlaying: 'En relais, les matchs se jouent un par un, dans l’ordre de la composition.',
+      matchOrder: 'Ordre des matchs',
+      matchOrders: {
+        FIXED: 'Ordre de la composition',
+        REST: 'Ordre proposé selon le repos des joueurs',
+      },
+      matchOrderHints: {
+        FIXED: 'Les matchs se jouent dans l’ordre ci-dessus.',
+        REST: 'Une fois les compositions publiées, l’application propose l’ordre qui laisse le plus de repos à chaque joueur ; vous pouvez le changer.',
+      },
+      simultaneousMatches: 'Plusieurs matchs d’une rencontre en même temps',
+      maxCourtsPerTie: 'Terrains par rencontre',
+      maxCourtsPerTieHint: 'Au plus, en même temps. Vide : tous les terrains libres.',
+      lineupDeadline: 'Limite des compositions (minutes)',
+      lineupDeadlineHint:
+        'Avant le début de la rencontre. Ensuite, seul l’organisateur peut les changer.',
+      lineupRules: 'Règles de composition',
+      lineupRulesHint: 'Vérifiées sur chaque composition envoyée par un capitaine.',
+      maxMatchesPerPlayer: 'Matchs par joueur et par rencontre',
+      maxMatchesPerPlayerHint: 'Au plus. Vide : pas de limite.',
+      gendersAlways:
+        'Équipes mixtes : les femmes jouent les matchs féminins, les hommes les matchs masculins, et un mixte réunit un homme et une femme.',
+      strengthOrder: 'Ordre de force',
+      strengthOrderHint:
+        'Quand une discipline revient plusieurs fois, le n° 1 est le plus fort : le joueur au meilleur classement en simple, la paire qui cumule le plus de points en double ou en mixte.',
+      forbiddenCombinations: 'Combinaisons interdites',
+      forbiddenCombinationsHint:
+        'Disciplines qu’un même joueur ne peut pas cumuler dans une rencontre. La même discipline deux fois interdit d’en jouer deux matchs (ex. pas deux simples).',
+      tiePoints: 'Points de rencontre',
+      tiePointsHint: 'Points gagnés au classement des poules pour chaque rencontre.',
+      tieResults: { win: 'Victoire', draw: 'Nul', loss: 'Défaite', forfeit: 'Forfait' },
+      tieBreaksTitle: 'Départage',
+      tieBreaksHint:
+        'Entre les équipes à égalité de points de rencontre, dans cet ordre. Décochez un critère pour ne pas l’utiliser.',
+      tiePointsFirst: 'Points de rencontre',
+      tieBreaks: {
+        HEAD_TO_HEAD: 'Confrontation directe',
+        MATCHES_DIFFERENCE: 'Différence de matchs',
+        GAMES_DIFFERENCE: 'Différence de sets',
+        POINTS_DIFFERENCE: 'Différence de points',
+      },
+      save: 'Enregistrer les règles des équipes',
+      saved: 'Règles des équipes enregistrées',
+      errors: {
+        sizeRange: 'Entre 0 et 30',
+        tiePointRange: 'Entre 0 et 10',
+        deadlineRange: 'Entre 0 et 10 080 minutes (7 jours)',
+        minAboveMax: 'Le maximum doit être au moins égal au minimum',
+        slotsRequired: 'Ajoutez au moins un match',
+        tooManySlots: 'Au plus 20 matchs',
+        slotNotOffered: 'Discipline non proposée dans ce tournoi',
+        singleGenderSlots:
+          'Un seul genre : pas de mixte, et pas de matchs masculins et féminins ensemble',
+        matchesPerPlayerRange: 'Entre 1 et 20, ou vide',
+        courtsRange: 'Entre 1 et 20, ou vide',
+        combinationNotInTie: 'Discipline absente de la composition',
+        combinationOnce: 'Cette discipline n’est jouée qu’une fois par rencontre',
+        relayTooManySlots:
+          'Trop de matchs pour ce relais : chaque palier doit rester sous le score final',
+        cannotFill: 'Trop peu pour jouer tous les matchs d’une rencontre',
+      },
+    },
   },
 };
 

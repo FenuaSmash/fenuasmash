@@ -43,6 +43,10 @@ export function RulesForm({ tournament }: { tournament: Tournament }) {
           field: 'rules.scoring.pointCap',
           message: key('rules.errors.pointCapRange'),
         },
+        INVALID_RELAY_SETTINGS: {
+          field: 'rules.relayStep',
+          message: key('rules.errors.relayStepRange'),
+        },
       });
       if (!shownOnField) setFormError(error instanceof Error ? error : new Error(String(error)));
     }
@@ -52,7 +56,7 @@ export function RulesForm({ tournament }: { tournament: Tournament }) {
     <FormProvider {...form}>
       <form onSubmit={handleSubmit(submit)} noValidate className="space-y-5">
         {formError && <ErrorMessage>{errorMessage(formError)}</ErrorMessage>}
-        <RulesFields />
+        <RulesFields typeLocked />
         <div className="flex items-center gap-3">
           <Button type="submit" disabled={isSubmitting || !isDirty}>
             {isSubmitting ? t('rules.saving') : t('rules.save')}
