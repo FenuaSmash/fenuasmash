@@ -16,6 +16,7 @@ export function useSplitIntoSeries(tournamentId: string, eventId: string) {
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.events(tournamentId) }),
         qc.invalidateQueries({ queryKey: queryKeys.registrations(tournamentId) }),
+        qc.invalidateQueries({ predicate: (query) => query.queryKey[2] === 'teams' }),
       ]);
     },
   });

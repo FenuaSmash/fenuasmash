@@ -9,6 +9,7 @@ export function SeriesPanel({
   canSplit,
   onSplit,
   onSelect,
+  teams = false,
 }: {
   event: Event;
   events: Event[];
@@ -16,6 +17,7 @@ export function SeriesPanel({
   canSplit: boolean;
   onSplit: () => void;
   onSelect: (eventId: string) => void;
+  teams?: boolean;
 }) {
   const { t } = useTranslation();
   const parent = events.find((e) => e.id === event.parentEventId);
@@ -63,7 +65,7 @@ export function SeriesPanel({
     <section className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white p-4 shadow-sm">
       <div className="min-w-0">
         <p className="text-sm font-medium">{t('series.title')}</p>
-        <p className="text-sable-600 text-sm">{t('series.hint')}</p>
+        <p className="text-sable-600 text-sm">{teams ? t('series.teamHint') : t('series.hint')}</p>
       </div>
       <button type="button" onClick={onSplit} className={secondaryButtonClass}>
         {t('series.split')}

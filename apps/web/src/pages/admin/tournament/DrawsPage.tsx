@@ -1,3 +1,4 @@
+import { useQueries } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
@@ -18,6 +19,10 @@ import { useSplitIntoSeries } from '@/features/series/api';
 import { SeriesPanel } from '@/features/series/components/SeriesPanel';
 import { SeriesSplitForm } from '@/features/series/components/SeriesSplitForm';
 import { MIN_SERIES_ENTRIES } from '@/features/series/naming';
+import { teamsQuery } from '@/features/teams/api';
+import { TieList } from '@/features/teams/components/TieList';
+import { isComplete, teamDrawEntries } from '@/features/teams/ties';
+import { useEventTies } from '@/features/teams/ties-api';
 import { useTournament } from '@/features/tournaments/api';
 import { useErrorMessage } from '@/lib/use-error-message';
 
@@ -40,14 +45,25 @@ export function DrawsPage() {
   const createDraw = useCreateDraw(event?.id ?? '');
   const splitIntoSeries = useSplitIntoSeries(tournamentId, event?.id ?? '');
   const format = tournament.data?.drawFormat ?? 'POOLS_THEN_ELIMINATION';
+  const teamEvent = tournament.data?.competitionType === 'TEAM';
+  const teamQueries = useQueries({
+    queries: (events.data ?? []).map((e) => ({ ...teamsQuery(e.id), enabled: teamEvent })),
+  });
+  const allTeams = teamQueries.flatMap((q) => q.data ?? []);
+  const ties = useEventTies(event?.id ?? '', teamEvent && draw.data?.status === 'PUBLISHED');
 
-  const confirmedCounts = useMemo(() => {
+  const registrationCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const r of registrations.data ?? []) {
       if (r.status === 'CONFIRMED') map.set(r.eventId, (map.get(r.eventId) ?? 0) + 1);
     }
     return map;
   }, [registrations.data]);
+  const teamCounts = new Map<string, number>();
+  for (const team of allTeams) {
+    if (isComplete(team)) teamCounts.set(team.eventId, (teamCounts.get(team.eventId) ?? 0) + 1);
+  }
+  const confirmedCounts = teamEvent ? teamCounts : registrationCounts;
 
   const clubs = useMemo(
     () => new Map((registrations.data ?? []).map((r) => [r.id, registrationClubs(r)])),
@@ -56,7 +72,15 @@ export function DrawsPage() {
 
   const eventRegistrations = (registrations.data ?? []).filter((r) => r.eventId === selectedId);
   const confirmedRegistrations = eventRegistrations.filter((r) => r.status === 'CONFIRMED');
-  const confirmed = confirmedRegistrations.length;
+  const eventTeams = allTeams.filter((team) => team.eventId === selectedId);
+  const entries =
+    event === undefined
+      ? []
+      : teamEvent
+        ? teamDrawEntries(eventTeams)
+        : toDrawEntries(confirmedRegistrations, event.discipline);
+  const confirmed = entries.length;
+  const excludedCount = (teamEvent ? eventTeams.length : eventRegistrations.length) - confirmed;
 
   const select = (eventId: string) => {
     setSearchParams({ event: eventId });
@@ -97,6 +121,7 @@ export function DrawsPage() {
               events={events.data}
               counts={confirmedCounts}
               canSplit={canSplit}
+              teams={teamEvent}
               onSplit={() => setSplitting(true)}
               onSelect={select}
             />
@@ -105,8 +130,8 @@ export function DrawsPage() {
           {splitting && (
             <SeriesSplitForm
               event={event}
-              entries={toDrawEntries(confirmedRegistrations, event.discipline)}
-              excludedCount={eventRegistrations.length - confirmed}
+              entries={entries}
+              excludedCount={excludedCount}
               pending={splitIntoSeries.isPending}
               error={splitIntoSeries.error ? errorMessage(splitIntoSeries.error) : null}
               onSubmit={(series) =>
@@ -120,6 +145,7 @@ export function DrawsPage() {
           )}
 
           {!splitting &&
+            !teamEvent &&
             !hasSeries &&
             confirmed < MIN_SERIES_ENTRIES &&
             eventRegistrations.length > 0 &&
@@ -144,7 +170,8 @@ export function DrawsPage() {
                 key={event.id}
                 format={format}
                 entryCount={confirmed}
-                excludedCount={eventRegistrations.length - confirmed}
+                excludedCount={excludedCount}
+                teams={teamEvent}
                 defaults={{
                   poolCount: event.poolCount,
                   qualifiersPerPool: event.qualifiersPerPool,
@@ -163,7 +190,16 @@ export function DrawsPage() {
             <DrawView draw={draw.data} onEditSettings={() => setEditing(true)} />
           )}
 
-          {!splitting && !editing && draw.data?.status === 'PUBLISHED' && (
+          {!splitting && !editing && teamEvent && draw.data?.status === 'PUBLISHED' && (
+            <section className="space-y-3">
+              <h3 className="font-display text-lg font-semibold">{t('teams.ties.title')}</h3>
+              {ties.isPending && <p className="text-sable-600">{t('common.loading')}</p>}
+              {ties.isError && <ErrorMessage>{errorMessage(ties.error)}</ErrorMessage>}
+              {ties.data && <TieList ties={ties.data} />}
+            </section>
+          )}
+
+          {!splitting && !editing && !teamEvent && draw.data?.status === 'PUBLISHED' && (
             <section className="space-y-3">
               <h3 className="font-display text-lg font-semibold">{t('draws.standings.title')}</h3>
               <DrawProgress

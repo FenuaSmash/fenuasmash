@@ -26,6 +26,7 @@ export function DrawSettingsForm({
   error,
   onSubmit,
   onCancel,
+  teams = false,
 }: {
   format: DrawFormat;
   entryCount: number;
@@ -35,6 +36,7 @@ export function DrawSettingsForm({
   error: string | null;
   onSubmit: (settings: DrawSettings) => void;
   onCancel?: () => void;
+  teams?: boolean;
 }) {
   const { t } = useTranslation();
   const [poolCount, setPoolCount] = useState(
@@ -77,17 +79,26 @@ export function DrawSettingsForm({
       <div>
         <h3 className="font-display text-base font-semibold">{t('draws.settings.title')}</h3>
         <p className="text-sable-600 text-sm">
-          {t(`rules.drawFormats.${format}`)} · {t('draws.settings.entries', { count: entryCount })}
+          {t(`rules.drawFormats.${format}`)} ·{' '}
+          {t(teams ? 'draws.settings.teamEntries' : 'draws.settings.entries', {
+            count: entryCount,
+          })}
         </p>
         {excludedCount > 0 && (
           <p className="text-sunset-800 mt-1 text-sm">
-            {t('draws.settings.excluded', { count: excludedCount })}
+            {t(teams ? 'draws.settings.teamExcluded' : 'draws.settings.excluded', {
+              count: excludedCount,
+            })}
           </p>
         )}
       </div>
 
       {error && <ErrorMessage>{error}</ErrorMessage>}
-      {!enough && <p className="text-sm text-red-700">{t('draws.settings.notEnough')}</p>}
+      {!enough && (
+        <p className="text-sm text-red-700">
+          {teams ? t('draws.settings.teamNotEnough') : t('draws.settings.notEnough')}
+        </p>
+      )}
 
       {enough && format === 'POOLS_THEN_ELIMINATION' && (
         <div className="grid gap-4 sm:grid-cols-2">

@@ -1,4 +1,4 @@
-import { useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 import { useQueries } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
@@ -8,6 +8,7 @@ import { orderedEvents } from '@/features/draw/ladder';
 import { useEvents } from '@/features/events/api';
 import { registrationLabel } from '@/features/matches/labels';
 import { useTournamentRegistrations, useTransferRegistrations } from '@/features/registrations/api';
+import { useTournament } from '@/features/tournaments/api';
 import { ApiError } from '@/lib/api-client';
 import { useErrorMessage } from '@/lib/use-error-message';
 
@@ -15,6 +16,7 @@ export function DistributionPage() {
   const { t } = useTranslation();
   const errorMessage = useErrorMessage();
   const { tournamentId = '' } = useParams();
+  const tournament = useTournament(tournamentId);
   const events = useEvents(tournamentId);
   const registrations = useTournamentRegistrations(tournamentId);
   const transfer = useTransferRegistrations(tournamentId);
@@ -22,6 +24,7 @@ export function DistributionPage() {
     queries: (events.data ?? []).map((event) => drawQuery(event.id)),
   });
 
+  if (tournament.data?.competitionType === 'TEAM') return <Navigate to="../draws" replace />;
   if (events.isPending || registrations.isPending) {
     return <p className="text-sable-600">{t('common.loading')}</p>;
   }

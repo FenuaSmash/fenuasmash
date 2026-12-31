@@ -45,7 +45,9 @@ export function PoolCard({
               <span className="text-sable-500 shrink-0 text-xs tabular-nums">
                 {entry.points === null
                   ? t('registrations.unranked')
-                  : t('registrations.points', { count: entry.points })}
+                  : entry.team
+                    ? t('teams.playerStrength', { strength: Math.round(entry.points) })
+                    : t('registrations.points', { count: entry.points })}
               </span>
             </button>
           </li>

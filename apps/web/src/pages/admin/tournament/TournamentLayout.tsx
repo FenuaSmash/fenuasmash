@@ -4,7 +4,7 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useTournament } from '@/features/tournaments/api';
 import { NextStepBanner } from '@/features/tournaments/components/NextStepBanner';
 import { TournamentSteps } from '@/features/tournaments/components/TournamentSteps';
-import { STEPS, stepOf, type NextAction } from '@/features/tournaments/progress';
+import { STEPS, stepOf, TEAM_HIDDEN_PAGES, type NextAction } from '@/features/tournaments/progress';
 import { useTournamentProgress } from '@/features/tournaments/use-tournament-progress';
 import { formatDate } from '@/lib/dates';
 import { useErrorMessage } from '@/lib/use-error-message';
@@ -32,7 +32,10 @@ export function TournamentLayout() {
   const base = `/admin/tournaments/${tournamentId}/`;
   const path = location.pathname.startsWith(base) ? location.pathname.slice(base.length) : '';
   const activeStep = stepOf(path);
-  const pages = STEPS.find((step) => step.id === activeStep)?.pages ?? [];
+  const teamCompetition = tournament.data?.competitionType === 'TEAM';
+  const pages = (STEPS.find((step) => step.id === activeStep)?.pages ?? []).filter(
+    (page) => !(teamCompetition && TEAM_HIDDEN_PAGES.includes(page.path)),
+  );
 
   return (
     <div>

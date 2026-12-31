@@ -92,8 +92,14 @@ export function stepOf(path: string): StepId {
   return found ?? 'prepare';
 }
 
+export const TEAM_HIDDEN_PAGES = ['distribution'];
+
 export const stepPath = (id: StepId, teamCompetition: boolean) =>
-  teamCompetition && id === 'registrations' ? 'teams' : STEP_PATHS[id][0];
+  teamCompetition && id === 'registrations'
+    ? 'teams'
+    : teamCompetition && id === 'draws'
+      ? 'draws'
+      : STEP_PATHS[id][0];
 
 export function drawableEvents(events: Event[]) {
   const parents = new Set(events.map((e) => e.parentEventId).filter((id) => id !== null));

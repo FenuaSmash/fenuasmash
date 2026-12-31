@@ -28,6 +28,7 @@ export function SeriesSplitForm({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
+  const teams = entries.some((e) => e.team);
   const defaultLabel = (index: number) => t('series.defaultLabel', { number: index + 1 });
   const maxSeries = Math.max(
     2,
@@ -71,10 +72,12 @@ export function SeriesSplitForm({
     <form onSubmit={submit} className="space-y-4 rounded-lg bg-white p-6 shadow-sm">
       <div>
         <h3 className="font-display text-base font-semibold">{t('series.title')}</h3>
-        <p className="text-sable-600 text-sm">{t('series.formHint', { count: entries.length })}</p>
+        <p className="text-sable-600 text-sm">
+          {t(teams ? 'series.teamFormHint' : 'series.formHint', { count: entries.length })}
+        </p>
         {excludedCount > 0 && (
           <p className="text-sunset-800 mt-1 text-sm">
-            {t('series.excluded', { count: excludedCount })}
+            {t(teams ? 'series.teamExcluded' : 'series.excluded', { count: excludedCount })}
           </p>
         )}
       </div>
@@ -111,7 +114,9 @@ export function SeriesSplitForm({
             </label>
             {i < count - 1 ? (
               <label className="block">
-                <span className="text-sable-800 text-sm font-medium">{t('series.size')}</span>
+                <span className="text-sable-800 text-sm font-medium">
+                  {teams ? t('series.teamSize') : t('series.size')}
+                </span>
                 <input
                   type="number"
                   min={MIN_SERIES_ENTRIES}
@@ -122,7 +127,9 @@ export function SeriesSplitForm({
               </label>
             ) : (
               <div>
-                <span className="text-sable-800 text-sm font-medium">{t('series.size')}</span>
+                <span className="text-sable-800 text-sm font-medium">
+                  {teams ? t('series.teamSize') : t('series.size')}
+                </span>
                 <p className="mt-1 py-2 text-sm tabular-nums">
                   {t('series.remainder', { count: lastSize })}
                 </p>
@@ -133,7 +140,9 @@ export function SeriesSplitForm({
       </div>
 
       {!sizesValid && (
-        <p className="text-sm text-red-700">{t('series.tooSmall', { min: MIN_SERIES_ENTRIES })}</p>
+        <p className="text-sm text-red-700">
+          {t(teams ? 'series.teamTooSmall' : 'series.tooSmall', { min: MIN_SERIES_ENTRIES })}
+        </p>
       )}
       {!labelsFilled && <p className="text-sm text-red-700">{t('series.emptyLabel')}</p>}
       {labelsFilled && !labelsUnique && (
@@ -149,7 +158,7 @@ export function SeriesSplitForm({
                   {seriesEventName(event.name, labels[i] || defaultLabel(i))}
                 </p>
                 <p className="text-sable-600 text-xs">
-                  {t('series.entries', { count: group.length })}
+                  {t(teams ? 'series.teamEntries' : 'series.entries', { count: group.length })}
                 </p>
               </header>
               <ol className="divide-sable-100 divide-y">
@@ -167,7 +176,9 @@ export function SeriesSplitForm({
                     <span className="text-sable-600 shrink-0 text-xs tabular-nums">
                       {entry.points === null
                         ? t('series.unranked')
-                        : t('series.points', { count: entry.points })}
+                        : entry.team
+                          ? t('teams.playerStrength', { strength: Math.round(entry.points) })
+                          : t('series.points', { count: entry.points })}
                     </span>
                   </li>
                 ))}
@@ -177,7 +188,9 @@ export function SeriesSplitForm({
         </div>
       )}
 
-      <p className="text-sable-600 text-sm">{t('series.afterSplit')}</p>
+      <p className="text-sable-600 text-sm">
+        {teams ? t('series.teamAfterSplit') : t('series.afterSplit')}
+      </p>
 
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className={secondaryButtonClass}>

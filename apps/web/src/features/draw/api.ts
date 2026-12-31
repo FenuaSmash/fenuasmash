@@ -40,11 +40,23 @@ export function usePoolStandings(eventId: string, enabled = true) {
 function useDrawMutation<TInput>(
   eventId: string,
   request: (input: TInput) => Promise<Draw | null>,
+  createsMatches = false,
 ) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: request,
-    onSuccess: (draw) => qc.setQueryData(queryKeys.draw(eventId), draw),
+    onSuccess: async (draw) => {
+      qc.setQueryData(queryKeys.draw(eventId), draw);
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.ties(eventId) }),
+        qc.invalidateQueries({ queryKey: queryKeys.teams(eventId) }),
+        createsMatches &&
+          qc.invalidateQueries({
+            predicate: (query) =>
+              query.queryKey[0] === 'tournaments' && query.queryKey[2] === 'matches',
+          }),
+      ]);
+    },
   });
 }
 
@@ -59,8 +71,10 @@ export const useSwapDraw = (eventId: string) =>
   );
 
 export const usePublishDraw = (eventId: string) =>
-  useDrawMutation<void>(eventId, () =>
-    api<Draw>(`/events/${eventId}/draw/publish`, { method: 'POST' }),
+  useDrawMutation<void>(
+    eventId,
+    () => api<Draw>(`/events/${eventId}/draw/publish`, { method: 'POST' }),
+    true,
   );
 
 export const useDeleteDraw = (eventId: string) =>

@@ -673,6 +673,9 @@ export const en: Translation = {
       DRAFT: 'Draft',
     },
     publishedOn: 'Published on {{date}}',
+    teamSwapHint: 'Click two teams (or two places of the final draw) to swap them.',
+    teamLockedHint:
+      'Published draw: it can no longer change. The ties are created; rosters can still change.',
     swapHint: 'Click two players (or two places of the final draw) to swap them.',
     lockedHint:
       'Published draw: it can no longer change, and registrations of this event are locked.',
@@ -745,6 +748,11 @@ export const en: Translation = {
       excluded_other:
         '{{count}} unconfirmed registrations (pending or without partner) will be left out.',
       notEnough: 'At least 3 confirmed registrations are needed for the draw.',
+      teamEntries_one: '{{count}} complete team',
+      teamEntries_other: '{{count}} complete teams',
+      teamExcluded_one: '{{count}} incomplete team will be left out.',
+      teamExcluded_other: '{{count}} incomplete teams will be left out.',
+      teamNotEnough: 'At least 3 complete teams are needed for the draw.',
       poolCount: 'Number of pools',
       qualifiers: 'Qualifiers per pool',
       seeds: 'Seeds',
@@ -761,6 +769,18 @@ export const en: Translation = {
     },
   },
   series: {
+    teamHint:
+      'Sort the teams by strength and split them into series before the draw: each series becomes an event with its own draw.',
+    teamFormHint_one: '{{count}} complete team, sorted by strength.',
+    teamFormHint_other: '{{count}} complete teams, sorted by strength.',
+    teamExcluded_one: '{{count}} incomplete team stays in this event.',
+    teamExcluded_other: '{{count}} incomplete teams stay in this event.',
+    teamSize: 'Teams',
+    teamEntries_one: '{{count}} team',
+    teamEntries_other: '{{count}} teams',
+    teamTooSmall: 'Each series needs at least {{min}} teams.',
+    teamAfterSplit:
+      'An event is created for each series and the teams move into it with their roster.',
     title: 'Level series',
     hint: 'Sort entries by ranking and split them into series before the draw: each series becomes an event with its own draw.',
     split: 'Split into series',
@@ -1342,6 +1362,23 @@ export const en: Translation = {
     CLUB_CITY_REQUIRED: 'New club without a city.',
   },
   teams: {
+    ties: {
+      title: 'Ties',
+      number: 'Tie {{number}}',
+      versus: 'vs',
+      matches_one: '{{count}} match',
+      matches_other: '{{count}} matches',
+      winnerOf: 'Winner of tie {{number}}',
+      loserOf: 'Loser of tie {{number}}',
+      other: 'Other ties',
+      statuses: {
+        SCHEDULED: 'Teams to come',
+        READY: 'Line-ups to enter',
+        IN_PROGRESS: 'In progress',
+        FINISHED: 'Finished',
+        LEVEL: 'Level, to decide',
+      },
+    },
     count_one: '{{count}} team',
     count_other: '{{count}} teams',
     sortHint: 'sorted by strength',

@@ -681,6 +681,9 @@ export const fr = {
       DRAFT: 'Brouillon',
     },
     publishedOn: 'Publié le {{date}}',
+    teamSwapHint: 'Cliquez sur deux équipes (ou deux places du tableau final) pour les échanger.',
+    teamLockedHint:
+      'Tirage publié : il ne peut plus être modifié. Les rencontres sont créées ; les effectifs peuvent encore changer.',
     swapHint: 'Cliquez sur deux joueurs (ou deux places du tableau final) pour les échanger.',
     lockedHint:
       'Tirage publié : il ne peut plus être modifié et les inscriptions de ce tableau sont verrouillées.',
@@ -753,6 +756,11 @@ export const fr = {
       excluded_other:
         '{{count}} inscriptions non confirmées (en attente ou sans partenaire) seront écartées.',
       notEnough: 'Il faut au moins 3 inscriptions confirmées pour faire le tirage.',
+      teamEntries_one: '{{count}} équipe complète',
+      teamEntries_other: '{{count}} équipes complètes',
+      teamExcluded_one: '{{count}} équipe incomplète sera écartée.',
+      teamExcluded_other: '{{count}} équipes incomplètes seront écartées.',
+      teamNotEnough: 'Il faut au moins 3 équipes complètes pour faire le tirage.',
       poolCount: 'Nombre de poules',
       qualifiers: 'Qualifiés par poule',
       seeds: 'Têtes de série',
@@ -770,6 +778,18 @@ export const fr = {
     },
   },
   series: {
+    teamHint:
+      'Rangez les équipes par force et découpez-les en séries avant le tirage : chaque série devient un tableau avec son propre tirage.',
+    teamFormHint_one: '{{count}} équipe complète, rangée par force.',
+    teamFormHint_other: '{{count}} équipes complètes, rangées par force.',
+    teamExcluded_one: '{{count}} équipe incomplète reste dans ce tableau.',
+    teamExcluded_other: '{{count}} équipes incomplètes restent dans ce tableau.',
+    teamSize: 'Équipes',
+    teamEntries_one: '{{count}} équipe',
+    teamEntries_other: '{{count}} équipes',
+    teamTooSmall: 'Chaque série doit compter au moins {{min}} équipes.',
+    teamAfterSplit:
+      'Un tableau est créé par série et les équipes y sont déplacées avec leur effectif.',
     title: 'Séries de niveau',
     hint: 'Rangez les inscrits par classement et découpez-les en séries avant le tirage : chaque série devient un tableau avec son propre tirage.',
     split: 'Répartir en séries',
@@ -1355,6 +1375,23 @@ export const fr = {
     CLUB_CITY_REQUIRED: 'Nouveau club sans ville.',
   },
   teams: {
+    ties: {
+      title: 'Rencontres',
+      number: 'Renc. {{number}}',
+      versus: 'contre',
+      matches_one: '{{count}} match',
+      matches_other: '{{count}} matchs',
+      winnerOf: 'Vainqueur renc. {{number}}',
+      loserOf: 'Perdant renc. {{number}}',
+      other: 'Autres rencontres',
+      statuses: {
+        SCHEDULED: 'Équipes à venir',
+        READY: 'Compositions à saisir',
+        IN_PROGRESS: 'En cours',
+        FINISHED: 'Terminée',
+        LEVEL: 'Égalité à départager',
+      },
+    },
     count_one: '{{count}} équipe',
     count_other: '{{count}} équipes',
     sortHint: 'classées par force',

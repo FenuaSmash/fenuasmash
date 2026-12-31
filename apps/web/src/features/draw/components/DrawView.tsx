@@ -25,6 +25,9 @@ export function DrawView({ draw, onEditSettings }: { draw: Draw; onEditSettings:
   const [confirmPublish, setConfirmPublish] = useState(false);
 
   const editable = draw.status === 'DRAFT';
+  const teams =
+    draw.pools.some((pool) => pool.entries.some((entry) => entry.team)) ||
+    (draw.bracket?.slots.some((slot) => slot.entry?.team) ?? false);
   const pending = redraw.isPending || swap.isPending || publish.isPending || remove.isPending;
   const error = redraw.error ?? swap.error ?? publish.error ?? remove.error;
   const conflicts = clubConflicts(draw.pools, draw.pools.length > 0 ? null : draw.bracket);
@@ -57,7 +60,9 @@ export function DrawView({ draw, onEditSettings }: { draw: Draw; onEditSettings:
                 })}
           </span>
           <p className="text-sable-600 mt-1 text-sm">
-            {editable ? t('draws.swapHint') : t('draws.lockedHint')}
+            {editable
+              ? t(teams ? 'draws.teamSwapHint' : 'draws.swapHint')
+              : t(teams ? 'draws.teamLockedHint' : 'draws.lockedHint')}
           </p>
           {editable && conflicts > 0 && (
             <p className="text-sunset-800 mt-1 text-sm">
