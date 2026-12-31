@@ -104,6 +104,29 @@ describe('createTies', () => {
     });
   });
 
+  it('gives both teams to every tie of a pool of 3 or 4', () => {
+    const teams = new Map(['a', 'b', 'c', 'd'].map((id) => [id, { id, name: `Team ${id}` }]));
+    for (const pool of [
+      ['a', 'b', 'c'],
+      ['a', 'b', 'c', 'd'],
+    ]) {
+      const { ties } = createTies({
+        event,
+        draw: draw([pool]),
+        slots,
+        teams,
+        firstTieNumber: 1,
+        firstMatchNumber: 1,
+        newId: ids(),
+        now: '2027-01-01T00:00:00Z',
+      });
+      expect(ties).toHaveLength((pool.length * (pool.length - 1)) / 2);
+      expect(ties.every((t) => t.teamA && t.teamB && t.status === 'READY')).toBe(true);
+      const pairs = new Set(ties.map((t) => [t.teamA?.id, t.teamB?.id].sort().join()));
+      expect(pairs.size).toBe(ties.length);
+    }
+  });
+
   it('links later ties to the earlier ones and to the pool ranks', () => {
     const teams = new Map(['a', 'b', 'c', 'd'].map((id) => [id, { id, name: `Team ${id}` }]));
     const bracket: Draw['bracket'] = {

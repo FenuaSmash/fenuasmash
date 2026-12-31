@@ -38,7 +38,7 @@ export function createTies({
   newId: () => string;
   now: string;
 }): { ties: Tie[]; matches: Match[] } {
-  const pairs = generateEventMatches(event, draw, firstTieNumber, newId);
+  const pairs = generateEventMatches(event, draw, firstTieNumber, newId, true);
   const team = (id: string | null) => (id === null ? null : (teams.get(id) ?? null));
   const ties: Tie[] = pairs.map((pair) => ({
     id: pair.id,

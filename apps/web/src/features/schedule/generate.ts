@@ -69,9 +69,12 @@ export const POOL_ORDERS: Record<number, PoolMatchSpec[][]> = {
   ],
 };
 
-export function poolOrder(size: number): PoolMatchSpec[][] {
+export function poolOrder(size: number, knownOpponents = false): PoolMatchSpec[][] {
   const fixed = POOL_ORDERS[size];
-  if (fixed) return fixed;
+  const dependsOnResults = fixed?.some((round) =>
+    round.some((spec) => spec.some((side) => typeof side !== 'number')),
+  );
+  if (fixed && !(knownOpponents && dependsOnResults)) return fixed;
   const indexes = Array.from({ length: size }, (_, i) => i);
   return roundRobin(indexes).map((round) => round.map(([a, b]) => [a, b] as PoolMatchSpec));
 }
@@ -81,6 +84,7 @@ export function generateEventMatches(
   draw: Draw,
   firstNumber: number,
   newId: () => string,
+  knownOpponents = false,
 ): GeneratedMatch[] {
   const matches: GeneratedMatch[] = [];
 
@@ -118,7 +122,7 @@ export function generateEventMatches(
     return match;
   };
 
-  const poolRounds = draw.pools.map((pool: Pool) => poolOrder(pool.entries.length));
+  const poolRounds = draw.pools.map((pool: Pool) => poolOrder(pool.entries.length, knownOpponents));
   const played = draw.pools.map(() => new Map<string, string>());
   const roundCount = Math.max(0, ...poolRounds.map((rounds) => rounds.length));
   for (let round = 0; round < roundCount; round++) {
