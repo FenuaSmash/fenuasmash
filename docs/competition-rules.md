@@ -64,6 +64,9 @@ Used by team tournaments (*rondes à l'italienne*): the matches of a tie take tu
 - Both line-ups are entered before the tie and do not change once its first match is called.
 - One match of a relay tie is played at a time.
 - A match lost by walkover gives the other team the points of its step: from 7–6, a walkover of the second match makes it 14–6 for the other team.
+- A retirement ends the match the same way: the other team gets the points of the step, the retiring team keeps its score.
+- A relay match is ready once the line-ups are published and the previous match is over; it starts at the score where the previous one ended. Its score cannot go below that start, nor above its step (except the last match, with the 2-point lead and the cap).
+- A relay score can be corrected until the next match starts; the next matches then start from the corrected score.
 
 Example: team A leads 7–6, the first match stops. The second match starts at 7–6 and is played up to 14, and so on. With a 2-point lead and a cap at 50, the last match can go through 47–46 or 49–49: the first team to reach 50 wins.
 
@@ -131,12 +134,15 @@ The organizer can enter or change any line-up at any time, until the match conce
 - **Match points**: each match is a normal match and gives 1 point to its winner (a walkover too). The team with more points wins the tie. A draw is possible with an even number of matches; in a knockout tie, a draw is decided by the games difference, then the points difference, then by the organizer.
 - **Relay**: see Relay Scoring. The team that reaches the final target wins the tie.
 - A team that forfeits the whole tie loses every match by walkover and gets the forfeit tie points.
-- **Schedule**: the schedule places ties, not matches. A tie takes as many courts as it may use at the same time (one in relay), for about the number of its matches divided by its courts, times the average match length. A team plays one tie at a time, and its players rest the minimum rest between two ties. Ties are numbered in schedule order (Tie 1 is the first one played), and so are their matches; a match of a tie is shown as "Tie 3 · MS1". Within a tie, each match in order goes to the court of the tie that is free first, once its players are off court, and never starts before the previous match in the order; before the line-ups are published, the matches simply follow one another on the courts of the tie. In the schedule grid the organizer moves a whole tie: it starts at the chosen time on the chosen court and the next active courts, and cannot overlap another match. Moving a tie or changing its order plans its matches again.
+- A team that forfeits the whole tie loses every match by walkover and gets the forfeit tie points. The organizer declares it from the tie, as long as the tie is not over; matches already played keep their score.
+- **Tie score**: the matches won (match points), or the running score (relay), shown with the tie on the control desk, the court tiles, the public pages and the venue screen. A match lost by walkover counts for its winner as won in straight games at the points to win, for the games and points totals.
+- A knockout tie still level on match points, games and points is shown as level; the organizer picks its winner. The winner (and the loser, for a 3rd place) then goes to the next tie, and the pool ranks fill the knockout once every tie of the pool is over.
+- **Schedule**: the schedule places ties, not matches. A tie takes as many courts as it may use at the same time (one in relay), for about the number of its matches divided by its courts, times the average match length. A team plays one tie at a time, and its players rest the minimum rest between two ties. Ties are numbered in schedule order (Tie 1 is the first one played), and so are their matches; a match of a tie is shown as "Tie 3 · MS1". Within a tie, each match in order goes to the court of the tie that is free first, once its players are off court, and never starts before the previous match in the order; before the line-ups are published, the matches simply follow one another on the courts of the tie. In the schedule grid the organizer moves a whole tie: it starts at the chosen time on the chosen court and the next active courts, and cannot overlap another match. Moving a tie or changing its order plans its matches again. Computing the schedule again keeps a tie that has started (and its matches) where it is.
 - **Match day**: the matches of a tie appear on the control desk like other matches, grouped by tie, with the tie score; a match is ready once the line-ups are published and its players are free and rested.
 
 ### Team Standings
 
-In a pool, teams are ranked by tie points, then by the tie-breaks of the team rules (head-to-head between the teams still level, then matches, games and points difference over the pool), then by lot. Each row shows the ties played, won, drawn and lost, the tie points, and the matches, games and points won and lost.
+In a pool, teams are ranked by tie points, then by the tie-breaks of the team rules (head-to-head between the teams still level, then matches, games and points difference over the pool), then by lot. When a tie-break separates some of the level teams, the teams still level start again from the first tie-break among themselves. Each row shows the ties played, won, drawn and lost, the tie points, and the matches, games and points won and lost.
 
 ## Events
 

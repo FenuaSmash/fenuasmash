@@ -10,17 +10,19 @@ export const roundName = (t: TFunction, matches: number) =>
         ? t('draws.rounds.quarter')
         : t('draws.rounds.roundOf', { count: matches * 2 });
 
-export type KnockoutGrid = {
-  columns: (Match | null)[][];
-  thirdPlace: Match | null;
+type BracketItem = Pick<Match, 'phase' | 'round' | 'bracketPosition' | 'number'>;
+
+export type KnockoutGrid<T extends BracketItem = Match> = {
+  columns: (T | null)[][];
+  thirdPlace: T | null;
 };
 
-export function knockoutGrid(matches: Match[]): KnockoutGrid {
+export function knockoutGrid<T extends BracketItem>(matches: T[]): KnockoutGrid<T> {
   const knockout = matches.filter((m) => m.phase === 'KNOCKOUT' && m.round !== null);
   const rounds = Math.max(0, ...knockout.map((m) => m.round ?? 0));
   const columns = Array.from({ length: rounds }, (_, index) => {
     const round = index + 1;
-    const column: (Match | null)[] = Array.from({ length: 2 ** (rounds - round) }, () => null);
+    const column: (T | null)[] = Array.from({ length: 2 ** (rounds - round) }, () => null);
     const inRound = knockout
       .filter((m) => m.round === round)
       .sort((a, b) => (a.number ?? 0) - (b.number ?? 0));

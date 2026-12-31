@@ -268,6 +268,10 @@ export type PoolStandingRow = {
   pointsWon: number;
   pointsLost: number;
   decidedByLot: boolean;
+  drawn?: number;
+  tiePoints?: number;
+  matchesWon?: number;
+  matchesLost?: number;
 };
 
 export type PoolStanding = {
@@ -369,6 +373,8 @@ export type Match = {
   serviceJudge?: string | null;
   tieId?: string | null;
   tieSlot?: number | null;
+  relayStart?: GameScore | null;
+  relayTarget?: number | null;
   playersA?: string[] | null;
   playersB?: string[] | null;
 };
