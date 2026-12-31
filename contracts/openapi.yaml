@@ -42,6 +42,7 @@ info:
     | `ORGANIZER` | Manage tournaments, events, courts, matches, clubs, players and registrations |
     | `CLUB` | Read players and registrations (planned: only the players of its club) |
     | `PLAYER` | Planned with online registration (phase 3) |
+    | `TEAM_MANAGER` | Planned. A team captain, often a player of the team, who gets an access by email: manages the roster of its teams and enters their line-ups |
     | `TABLET` | A paired umpire tablet: reads its court, moves the match on it and sends its score |
 
 servers:
@@ -68,6 +69,7 @@ tags:
   - name: Schedule
   - name: Public
   - name: Scores
+  - name: Teams
 
 paths:
   # ---------------------------------------------------------------- Auth
@@ -1672,6 +1674,14 @@ paths:
         Locks the draw and the registrations of the event: adding, changing, withdrawing or
         moving a registration is then refused with `DRAW_PUBLISHED`.
 
+        **Team events (planned):** the entries are the teams of the event (every
+        `registrationId` of the draw holds a team id, sorted by `strengthOverride`, else
+        `strength`); publishing creates **ties** instead of matches, placed and numbered the
+        same way (`pool`, `round`, `bracketPosition`, `sourceA` / `sourceB` as `TieSource`),
+        and each tie creates its matches at once, one per slot of `TeamRules.slots`, without
+        players (`listTieMatches`). Publishing the first draw of the tournament locks the team
+        rules.
+
         The matches of the event are created, `SCHEDULED` (see `listEventMatches`):
         - each pool: everyone meets everyone once, spread over rounds so that nobody plays
           twice in a round (`pool`, `round`);
@@ -1725,6 +1735,9 @@ paths:
         web app sends the entries in ranking order, but the backend does not re-sort them: the
         organizer decides. A series cannot be split again. The draft draw of the source event,
         if any, is deleted. Unlisted registrations stay in the source event.
+
+        Planned, team events: `registrationIds` holds team ids, sorted by strength; the teams
+        move with their roster.
       requestBody:
         required: true
         content:
@@ -1781,6 +1794,14 @@ paths:
         then their former number (matches without a planned time last). Before match day, match
         1 is therefore the first one to be played. Publishing does not change the numbers;
         computing a published schedule again renumbers the matches not played yet.
+
+        **Ties (planned):** in a team tournament, the schedule places ties. A tie takes up to
+        `maxCourts` (or `TeamRules.maxCourtsPerTie`) courts at the same time, one in relay or
+        without `simultaneousMatches`, for about ⌈matches ÷ courts⌉ × `averageMatchMinutes`;
+        a team plays one tie at a time and its players rest `minimumRestMinutes` between
+        ties. The tie gets `startsAt`, `plannedCourtIds` and its `number` in schedule order;
+        its matches get their `plannedStartAt` and `plannedCourtId` from `Tie.order` and are
+        numbered the same way.
 
         `events` (optional) sets the event order, shifts and start times, and is kept for the
         next computations: the first event gets the courts first; `startAt` replaces the event
@@ -1888,6 +1909,781 @@ paths:
                 items: { $ref: '#/components/schemas/PublicEntry' }
         '404': { $ref: '#/components/responses/NotFound' }
 
+  # ---------------------------------------------------------------- Teams (planned)
+  /tournaments/{tournamentId}/team-rules:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Teams]
+      operationId: getTeamRules
+      security: []
+      x-status: planned
+      summary: Get the team rules of a team tournament
+      responses:
+        '200':
+          description: The team rules
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRules' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # TOURNAMENT_NOT_FOUND, TEAM_RULES_NOT_FOUND (not set yet)
+    put:
+      tags: [Teams]
+      operationId: saveTeamRules
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Set the team rules (team size, tie composition, line-up rules, tie points)
+      description: |
+        Only in a `TEAM` tournament. Locked once the first draw of the tournament is published
+        (`TEAM_RULES_LOCKED`): the ties and their matches follow these rules. The scoring of a
+        match (games or relay, points, 2-point lead, cap, relay step) stays in the tournament
+        rules (`playMode`, `scoring`, `relayStep`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamRulesRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TeamRules' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (a minimum above its maximum, a slot outside the disciplines of
+          # the tournament, a tie composition the team size cannot fill), INVALID_TEAM_RULES
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NOT_A_TEAM_COMPETITION, TEAM_RULES_LOCKED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /events/{eventId}/teams:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Teams]
+      operationId: listTeams
+      security: []
+      x-status: planned
+      summary: List the teams of an event, by strength (strongest first), then by name
+      description: '`players` is only filled for organizers, clubs and the captain of the team.'
+      responses:
+        '200':
+          description: The teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Team' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Teams]
+      operationId: createTeam
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Create a team in an event of a team tournament
+      description: Refused once the draw of the event is published (`DRAW_PUBLISHED`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED, INVALID_CLUB, INVALID_TEAM_MANAGER (not a TEAM_MANAGER account)
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NOT_A_TEAM_COMPETITION, TEAM_NAME_ALREADY_USED, DRAW_PUBLISHED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teams/mine:
+    get:
+      tags: [Teams]
+      operationId: listMyTeams
+      x-roles: [TEAM_MANAGER]
+      x-status: planned
+      summary: The teams of the signed-in captain, with their players
+      responses:
+        '200':
+          description: The teams
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Team' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teams/{teamId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [Teams]
+      operationId: getTeam
+      security: []
+      x-status: planned
+      summary: Get a team
+      description: '`players` is only filled for organizers, clubs and the captain of the team.'
+      responses:
+        '200':
+          description: The team
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Teams]
+      operationId: updateTeam
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Rename a team, change its club or its strength override
+      description: |
+        `strengthOverride` replaces the computed strength for the series and the seeding; send
+        `null` to go back to the computed one. Allowed until the draw of the event is published.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TeamRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TEAM_NAME_ALREADY_USED, DRAW_PUBLISHED (strength override only)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Teams]
+      operationId: deleteTeam
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Delete a team that plays no tie
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TEAM_IN_TIE
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /teams/{teamId}/members:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: addTeamMember
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      x-status: planned
+      summary: Add a player to the roster of a team
+      description: |
+        A captain only on its own teams. A player plays for one team of the tournament, within
+        the birth years of the event, and, when `TeamRules.rosterRule` is `TEAM_CLUB`, from the
+        club of the team. The roster cannot exceed the maximum size (`maxPlayers`, `maxWomen`,
+        `maxMen`); the minimums are shown in `Team.issues`. The strength of the team is
+        computed again.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [playerId]
+              properties:
+                playerId: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The team, with its players
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # INVALID_PLAYER
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # PLAYER_IN_ANOTHER_TEAM, PLAYER_NOT_ELIGIBLE (birth year), PLAYER_NOT_IN_TEAM_CLUB,
+          # TEAM_FULL, TOO_MANY_WOMEN, TOO_MANY_MEN
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # NOT_TEAM_MANAGER (the team of another captain)
+
+  /teams/{teamId}/members/{playerId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/PlayerId'
+    delete:
+      tags: [Teams]
+      operationId: removeTeamMember
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      x-status: planned
+      summary: Remove a player from the roster of a team
+      responses:
+        '200':
+          description: The team, with its players
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # TEAM_NOT_FOUND, TEAM_MEMBER_NOT_FOUND
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # PLAYER_IN_VALIDATED_LINEUP
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # NOT_TEAM_MANAGER
+
+  /teams/{teamId}/captain:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    put:
+      tags: [Teams]
+      operationId: inviteCaptain
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Name the captain of a team and send them their access
+      description: |
+        The captain is a person with an email, often a player of the team (`playerId`, a
+        player of its roster; `email` then defaults to the email of the player).
+        - With an existing account for that email (`TEAM_MANAGER`, or later a `PLAYER`
+          account), the team is linked to it at once; the email only tells the captain.
+        - Otherwise a `TEAM_MANAGER` account is created with a temporary password, and the
+          email sends the link to the captain page with the email and this password, to log in
+          and enter the line-ups. The captain can change the password afterwards.
+        Sending again sends a new temporary password while the captain has not logged in yet.
+        One captain can have several teams.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CaptainRequest' }
+      responses:
+        '200':
+          description: The team, with its captain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # VALIDATION_FAILED (no email, and none on the player), PLAYER_NOT_IN_TEAM
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # EMAIL_USED_BY_OTHER_ROLE (an organizer, admin or club account)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Teams]
+      operationId: removeCaptain
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Remove the captain of a team
+      description: The account stays; it no longer manages this team.
+      responses:
+        '200':
+          description: The team, without captain
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Team' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /tournaments/{tournamentId}/ties:
+    parameters:
+      - $ref: '#/components/parameters/TournamentId'
+    get:
+      tags: [Teams]
+      operationId: listTournamentTies
+      security: []
+      x-status: planned
+      summary: Every tie of the tournament, in schedule order
+      description: By `startsAt`, then the number of the first planned court, then `number`.
+      responses:
+        '200':
+          description: The ties
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Tie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /events/{eventId}/ties:
+    parameters:
+      - $ref: '#/components/parameters/EventId'
+    get:
+      tags: [Teams]
+      operationId: listTies
+      security: []
+      x-status: planned
+      summary: List the ties of a team event, in schedule order
+      responses:
+        '200':
+          description: The ties
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Tie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    post:
+      tags: [Teams]
+      operationId: createTie
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Create a tie by hand between two teams of the event
+      description: |
+        Ties normally come from the draw (`publishDraw`); this one is out of the draw (no
+        pool, no bracket position), like a match created by hand. The team rules must be set
+        first. Its matches are created at once, one per slot, without players.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateTieRequest' }
+      responses:
+        '201':
+          description: Created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # SAME_TEAM, INVALID_TEAM (unknown, or in another event)
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # EVENT_NOT_FOUND, TEAM_RULES_NOT_FOUND
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # NOT_A_TEAM_COMPETITION
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    get:
+      tags: [Teams]
+      operationId: getTie
+      security: []
+      x-status: planned
+      summary: Get a tie
+      responses:
+        '200':
+          description: The tie
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    patch:
+      tags: [Teams]
+      operationId: updateTie
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Move a tie to another time, or change how many courts it uses at the same time
+      description: The line-up deadline moves with `startsAt`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateTieRequest' }
+      responses:
+        '200':
+          description: Updated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_STARTED (startsAt only)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    delete:
+      tags: [Teams]
+      operationId: deleteTie
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Delete a tie created by hand, its line-ups and its matches
+      responses:
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_STARTED (a match of the tie is on a court or over), TIE_IN_DRAW
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/order:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    put:
+      tags: [Teams]
+      operationId: setTieOrder
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Change the order in which the matches of a tie are played
+      description: |
+        `slots` lists every slot of the tie once, in the new playing order. The matches already
+        called or over must keep their place at the start of the list. The planned times of
+        the matches of the tie follow the new order; rest warnings are computed again
+        (`Tie.orderWarnings`). In relay, the order is the order of the composition and cannot
+        change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slots]
+              properties:
+                slots:
+                  type: array
+                  minItems: 1
+                  maxItems: 20
+                  items: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: The tie, with its new order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400':
+          $ref: '#/components/responses/BadRequest'
+          # INVALID_TIE_ORDER (a slot missing or twice, a started match moved)
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_ORDER_FIXED (relay)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/walkover:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    post:
+      tags: [Teams]
+      operationId: forfeitTie
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Record the forfeit of a whole team for a tie
+      description: |
+        Every match of the tie not over becomes a `WALKOVER` won by `winner`; the tie ends with
+        `outcome: WALKOVER`, the winner gets the tie points of a win and the forfeiting team
+        those of a forfeit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TieWinnerRequest' }
+      responses:
+        '200':
+          description: The tie, over
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_OVER, MATCH_SIDES_INCOMPLETE (a team is not known yet)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/decide:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    post:
+      tags: [Teams]
+      operationId: decideTie
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Give the winner of a knockout tie still level after every criterion
+      description: |
+        A knockout tie that ends level on matches is decided by the games difference, then the
+        points difference of its matches. When it is still level, it stays `LEVEL` until the
+        organizer gives the winner here (`outcome: DECIDED`), and the winner moves on.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TieWinnerRequest' }
+      responses:
+        '200':
+          description: The tie, decided
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # TIE_NOT_LEVEL
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/matches:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    get:
+      tags: [Teams]
+      operationId: listTieMatches
+      security: []
+      x-status: planned
+      summary: The matches of a tie, in playing order, with the names of their players
+      description: |
+        Created with the tie: one match per slot, side A = team A, side B = team B. The players
+        come from the line-ups once the organizer has published them (`publishLineups`);
+        before that, `playersA` and `playersB` are empty, except for organizers. The umpire
+        tablet reads them to show who plays.
+      responses:
+        '200':
+          description: The matches
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/TieMatch' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /ties/{tieId}/lineups/{teamId}:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [Teams]
+      operationId: getLineup
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      x-status: planned
+      summary: Get the line-up of a team for a tie
+      description: |
+        The captain of the team sees it at once; the captain of the other team only once the
+        organizer has published the line-ups of the tie (`LINEUP_HIDDEN` before), so that
+        nobody adapts to the line-up of the opponent.
+      responses:
+        '200':
+          description: The line-up
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '404':
+          $ref: '#/components/responses/NotFound'
+          # TIE_NOT_FOUND, TEAM_NOT_FOUND (not a team of the tie), LINEUP_NOT_FOUND (not entered yet)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # LINEUP_HIDDEN, NOT_TEAM_MANAGER
+    put:
+      tags: [Teams]
+      operationId: saveLineup
+      x-roles: [ADMIN, ORGANIZER, TEAM_MANAGER]
+      x-status: planned
+      summary: Save the line-up of a team for a tie, as a draft or sent to the organizer
+      description: |
+        With `submit: false`, the line-up is saved as a `DRAFT`: it may be incomplete and is
+        not checked. With `submit: true` (default), it is checked against the team rules and
+        sent to the organizer (`SUBMITTED`): every slot filled, one player in singles and two in
+        doubles, players of the roster only, genders of the discipline, at most
+        `maxMatchesPerPlayer` matches per player, the forbidden combinations of the team rules,
+        and the strength order when the rules ask for it. The team itself must meet its
+        conditions (size, women, men). Every rule broken comes back at once in `issues`.
+
+        A captain can save and send again as many times as needed until `lineupDeadline` (or
+        `reopenedUntil` when the organizer reopened it), and not once it is `VALIDATED`;
+        changing a `SUBMITTED` line-up sends the new one. The organizer can save any line-up
+        at any time, until the match concerned is called (`MATCH_ALREADY_STARTED`); a line-up
+        saved by the organizer with `submit: true` is `VALIDATED` at once. In relay, no
+        line-up changes once the first match of the tie is called (`TIE_STARTED`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LineupRequest' }
+      responses:
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400':
+          description: |
+            `VALIDATION_FAILED`, `DUPLICATE_SLOT`, or `INVALID_LINEUP` with every rule broken in
+            `issues` (see `LineupIssue`).
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LineupProblem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUP_DEADLINE_PASSED, LINEUP_ALREADY_VALIDATED (captains only),
+          # MATCH_ALREADY_STARTED, TIE_STARTED (relay)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403':
+          $ref: '#/components/responses/Forbidden'
+          # NOT_TEAM_MANAGER
+
+  /ties/{tieId}/lineups/{teamId}/validate:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: validateLineup
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Validate a submitted line-up
+      description: |
+        The line-up is checked again, since the team may have changed since. It is then locked
+        for the captain. Its players reach the matches of the tie when the organizer publishes
+        the line-ups (`publishLineups`).
+      responses:
+        '200':
+          description: Validated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400':
+          description: '`INVALID_LINEUP`, with `issues`'
+          content:
+            application/problem+json:
+              schema: { $ref: '#/components/schemas/LineupProblem' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUP_NOT_SUBMITTED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/lineups/{teamId}/reject:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: rejectLineup
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Reject a submitted line-up, with a reason for the captain
+      description: |
+        The captain can change and send it again until the deadline; after the deadline, only
+        if the organizer reopens it (`reopenLineup`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reason]
+              properties:
+                reason: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        '200':
+          description: Rejected
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUP_NOT_SUBMITTED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/lineups/{teamId}/reopen:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+      - $ref: '#/components/parameters/TeamId'
+    post:
+      tags: [Teams]
+      operationId: reopenLineup
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Let the captain enter a missing or incomplete line-up after the deadline, for a while
+      description: |
+        When a line-up is missing or incomplete at the deadline, the captain talks with the
+        organizer; if the organizer agrees, this gives the captain access again until `until`
+        (`Lineup.reopenedUntil`). A `VALIDATED` line-up goes back to `SUBMITTED`. Send `until:
+        null` to close it again. The line-ups must not be published yet.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [until]
+              properties:
+                until:
+                  type: [string, 'null']
+                  format: date-time
+                  description: In the future, before the start of the tie
+      responses:
+        '200':
+          description: The line-up, reopened (created empty as a `DRAFT` when missing)
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Lineup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUPS_PUBLISHED, TIE_STARTED
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /ties/{tieId}/publish-lineups:
+    parameters:
+      - $ref: '#/components/parameters/TieId'
+    post:
+      tags: [Teams]
+      operationId: publishLineups
+      x-roles: [ADMIN, ORGANIZER]
+      x-status: planned
+      summary: Publish the two line-ups of a tie
+      description: |
+        Both line-ups must be `VALIDATED`. Their players are placed in the matches of the tie
+        (`playersA`, `playersB`), each team sees the line-up of the other, and the public pages
+        show who plays. With `TeamRules.matchOrder: REST`, the order of the matches is proposed
+        now from the rest times of the players (`Tie.order`, `Tie.orderWarnings`). Publishing
+        again after a fix moves the players of the matches not called yet; a match called or
+        over keeps its players.
+      responses:
+        '200':
+          description: The tie, with `lineupsPublishedAt`
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tie' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+          # LINEUPS_NOT_VALIDATED, MATCH_SIDES_INCOMPLETE (a team is not known yet)
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1940,6 +2736,16 @@ components:
       schema: { type: string, format: uuid }
     RegistrationId:
       name: registrationId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TieId:
+      name: tieId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -2132,6 +2938,44 @@ components:
         - SEQUENCE_GAP
         - EVENT_ID_CONFLICT
         - MATCH_NOT_IN_PROGRESS
+        # Teams (planned)
+        - TEAM_RULES_NOT_FOUND
+        - TEAM_NOT_FOUND
+        - TEAM_MEMBER_NOT_FOUND
+        - TIE_NOT_FOUND
+        - LINEUP_NOT_FOUND
+        - NOT_A_TEAM_COMPETITION
+        - INVALID_TEAM_RULES
+        - TEAM_RULES_LOCKED
+        - TEAM_NAME_ALREADY_USED
+        - INVALID_TEAM_MANAGER
+        - TEAM_IN_TIE
+        - INVALID_PLAYER
+        - PLAYER_NOT_IN_TEAM
+        - PLAYER_IN_ANOTHER_TEAM
+        - PLAYER_NOT_IN_TEAM_CLUB
+        - TEAM_FULL
+        - TOO_MANY_WOMEN
+        - TOO_MANY_MEN
+        - PLAYER_IN_VALIDATED_LINEUP
+        - NOT_TEAM_MANAGER
+        - EMAIL_USED_BY_OTHER_ROLE
+        - SAME_TEAM
+        - INVALID_TEAM
+        - TIE_STARTED
+        - TIE_IN_DRAW
+        - TIE_OVER
+        - TIE_NOT_LEVEL
+        - INVALID_TIE_ORDER
+        - TIE_ORDER_FIXED
+        - LINEUP_HIDDEN
+        - INVALID_LINEUP
+        - DUPLICATE_SLOT
+        - LINEUP_DEADLINE_PASSED
+        - LINEUP_ALREADY_VALIDATED
+        - LINEUP_NOT_SUBMITTED
+        - LINEUPS_NOT_VALIDATED
+        - LINEUPS_PUBLISHED
 
     # ------------------------------------------------------------ Enums
     Discipline:
@@ -2140,7 +2984,10 @@ components:
       enum: [MS, WS, MD, WD, XD, OD]
     CompetitionType:
       type: string
-      description: TEAM is phase 2
+      description: |
+        TEAM is phase 2 (planned): the entries of the events are teams, set up with the team
+        rules (`saveTeamRules`), and the draws create ties (see "Team Competitions" in
+        `docs/competition-rules.md`)
       enum: [INDIVIDUAL, TEAM]
     DrawFormat:
       type: string
@@ -2148,7 +2995,10 @@ components:
       enum: [SINGLE_ELIMINATION, POOLS_THEN_ELIMINATION, SINGLE_POOL]
     PlayMode:
       type: string
-      description: RELAY (relay scoring with steps) is phase 2
+      description: |
+        RELAY (relay scoring with steps) is phase 2, planned for team tournaments: one running
+        score for the whole tie, match n ends when a team reaches n × `relayStep`, the last one
+        at `scoring.pointsToWin` (with `twoPointLead` and `pointCap` on that final target only)
       enum: [SETS, RELAY]
     CategoryType:
       type: string
@@ -2168,7 +3018,8 @@ components:
     # ------------------------------------------------------------ Auth and accounts
     UserRole:
       type: string
-      enum: [ADMIN, ORGANIZER, CLUB, PLAYER]
+      description: TEAM_MANAGER (planned) is a team captain, created when the organizer names one (`inviteCaptain`)
+      enum: [ADMIN, ORGANIZER, CLUB, PLAYER, TEAM_MANAGER]
 
     LoginRequest:
       type: object
@@ -2442,7 +3293,12 @@ components:
         id: { type: string, format: uuid }
         tournamentId: { type: string, format: uuid }
         name: { type: string, maxLength: 100 }
-        discipline: { $ref: '#/components/schemas/Discipline' }
+        discipline:
+          allOf: [{ $ref: '#/components/schemas/Discipline' }]
+          description: |
+            Planned, in a team tournament: an event is a division or a series of teams, and the
+            disciplines come from the tie composition (`TeamRules.slots`); this one is the first
+            slot of the composition and is not used.
         categoryType: { $ref: '#/components/schemas/CategoryType' }
         categoryLabel:
           type: [string, 'null']
@@ -2718,6 +3574,41 @@ components:
           maxLength: 100
           x-status: planned
           description: Planned. Name of the service judge
+        tieId:
+          type: [string, 'null']
+          format: uuid
+          x-status: planned
+          description: Planned. The tie of a team match; its `sideA` and `sideB` are then the two teams
+        tieSlot:
+          type: [integer, 'null']
+          minimum: 1
+          x-status: planned
+          description: Planned. The match of the tie composition it plays (see `TieSlot`)
+        playersA:
+          type: [array, 'null']
+          x-status: planned
+          description: |
+            Planned. In a tie, the players of team A for this match (from the published
+            line-ups); empty before, null out of a tie
+          items: { type: string, format: uuid }
+        playersB:
+          type: [array, 'null']
+          x-status: planned
+          items: { type: string, format: uuid }
+        relayStart:
+          oneOf:
+            - $ref: '#/components/schemas/GameScore'
+            - type: 'null'
+          x-status: planned
+          description: |
+            Planned. In a relay tie, the running score when the match starts (the end score of
+            the previous match, 0–0 for the first). The match has a single game holding the
+            running score: it starts at `relayStart` and ends when a team reaches `relayTarget`.
+            Null out of a relay tie.
+        relayTarget:
+          type: [integer, 'null']
+          x-status: planned
+          description: Planned. n × `relayStep` for match n, `scoring.pointsToWin` for the last one
 
     CreateMatchRequest:
       type: object
@@ -2768,6 +3659,9 @@ components:
             `WARMUP`: every game, in
             order, which replaces the score of the match, with the rules of `correctScore`
             (`INVALID_SCORE`). With `NORMAL`, `winner` must agree with the games.
+            In a relay tie, a single game with the running score at the end of the match: at
+            least `relayStart`, and one team exactly at `relayTarget` (or, with `twoPointLead`
+            on the last match, the end of the final game).
           items: { $ref: '#/components/schemas/GameScore' }
 
     # ------------------------------------------------------------ Scores
@@ -3571,6 +4465,17 @@ components:
               decidedByLot:
                 type: boolean
                 description: Tied on every criterion with others; placed in the order of the draw
+              drawn:
+                type: integer
+                minimum: 0
+                x-status: planned
+                description: |
+                  Planned, team events: the row is a team (`registrationId` holds its id),
+                  `played`, `won`, `drawn` and `lost` count ties, and `games…` and `points…`
+                  add up the matches of its ties
+              tiePoints: { type: integer, minimum: 0, x-status: planned, description: Planned. Team events only }
+              matchesWon: { type: integer, minimum: 0, x-status: planned }
+              matchesLost: { type: integer, minimum: 0, x-status: planned }
 
     DrawSettings:
       type: object
@@ -3795,3 +4700,569 @@ components:
           minItems: 1
           maxItems: 2
           items: { $ref: '#/components/schemas/PublicPlayer' }
+
+    # ------------------------------------------------------------ Teams (planned)
+    TeamRosterRule:
+      type: string
+      description: |
+        ANY_CLUB: any player of the database. TEAM_CLUB: only players of the club of the team
+        (the club of the player profile).
+      enum: [ANY_CLUB, TEAM_CLUB]
+
+    TieMatchOrder:
+      type: string
+      description: |
+        FIXED: the order of the tie composition. REST: an order proposed from the rest times of
+        the players when the line-ups are published, which the organizer can change. Relay
+        ties always play in the order of the composition.
+      enum: [FIXED, REST]
+
+    TieBreak:
+      type: string
+      description: |
+        A criterion between teams level on tie points in a pool. HEAD_TO_HEAD: the tie points
+        of the ties between the teams still level only; MATCHES_DIFFERENCE, GAMES_DIFFERENCE,
+        POINTS_DIFFERENCE: matches, games and points won minus lost, on every tie of the pool.
+      enum: [HEAD_TO_HEAD, MATCHES_DIFFERENCE, GAMES_DIFFERENCE, POINTS_DIFFERENCE]
+
+    TieDisciplinePair:
+      type: array
+      items: { $ref: '#/components/schemas/Discipline' }
+      minItems: 2
+      maxItems: 2
+      description: |
+        Two disciplines one player cannot both play in the same tie; the same discipline twice
+        means two matches of that discipline (e.g. `[MS, MS]`: not two men's singles).
+
+    TiePoints:
+      type: object
+      required: [win, draw, loss, forfeit]
+      properties:
+        win: { type: integer, minimum: 0, maximum: 10, default: 3 }
+        draw: { type: integer, minimum: 0, maximum: 10, default: 2 }
+        loss: { type: integer, minimum: 0, maximum: 10, default: 1 }
+        forfeit:
+          type: integer
+          minimum: 0
+          maximum: 10
+          default: 0
+          description: For a team that forfeits the whole tie (`forfeitTie`)
+
+    TieSlot:
+      type: object
+      required: [slot, discipline, label]
+      properties:
+        slot: { type: integer, minimum: 1, description: Place in the tie composition }
+        discipline: { $ref: '#/components/schemas/Discipline' }
+        label:
+          type: string
+          description: 'Discipline and number within it, or the discipline alone when it appears once: MS1, MS2, XD'
+          example: MS2
+
+    TeamRules:
+      type: object
+      required: [tournamentId, minPlayers, maxPlayers, minWomen, minMen, slots, maxMatchesPerPlayer, strengthOrder,
+        lineupDeadlineMinutes]
+      properties:
+        tournamentId: { type: string, format: uuid }
+        minPlayers: { type: integer }
+        maxPlayers: { type: integer }
+        minWomen: { type: integer }
+        minMen: { type: integer }
+        maxWomen:
+          type: [integer, 'null']
+          x-status: planned
+          description: Planned. null = no limit other than `maxPlayers`
+        maxMen:
+          type: [integer, 'null']
+          x-status: planned
+        slots:
+          type: array
+          items: { $ref: '#/components/schemas/TieSlot' }
+        maxMatchesPerPlayer: { type: [integer, 'null'] }
+        strengthOrder: { type: boolean }
+        lineupDeadlineMinutes: { type: integer }
+        rosterRule:
+          allOf: [{ $ref: '#/components/schemas/TeamRosterRule' }]
+          x-status: planned
+        disciplineGenders:
+          type: boolean
+          x-status: planned
+          description: |
+            Planned. Women play women's matches, men play men's matches, a mixed pair is one man
+            and one woman. Always true in a mixed team tournament (`minWomen` or `minMen` set).
+        forbiddenCombinations:
+          type: array
+          x-status: planned
+          description: Planned. Disciplines a player cannot combine in a tie
+          items: { $ref: '#/components/schemas/TieDisciplinePair' }
+        matchOrder:
+          allOf: [{ $ref: '#/components/schemas/TieMatchOrder' }]
+          x-status: planned
+        simultaneousMatches:
+          type: boolean
+          x-status: planned
+          description: |
+            Planned. Several matches of a tie can be played at the same time, each on its court.
+            Always false in relay: one match at a time.
+        maxCourtsPerTie:
+          type: [integer, 'null']
+          x-status: planned
+          description: Planned. At most this many matches of a tie at the same time; null = every free court
+        tiePoints:
+          allOf: [{ $ref: '#/components/schemas/TiePoints' }]
+          x-status: planned
+        tieBreaks:
+          type: array
+          x-status: planned
+          description: Planned. After the tie points, in this order
+          items: { $ref: '#/components/schemas/TieBreak' }
+        locked:
+          type: boolean
+          x-status: planned
+          description: Planned. A draw of the tournament is published; the rules can no longer change
+
+    TeamRulesRequest:
+      type: object
+      required: [minPlayers, maxPlayers, slots]
+      properties:
+        minPlayers: { type: integer, minimum: 1, maximum: 30 }
+        maxPlayers: { type: integer, minimum: 1, maximum: 30 }
+        minWomen: { type: [integer, 'null'], minimum: 0, maximum: 30, description: Default 0 }
+        minMen: { type: [integer, 'null'], minimum: 0, maximum: 30, description: Default 0 }
+        maxWomen: { type: [integer, 'null'], minimum: 0, maximum: 30, x-status: planned }
+        maxMen: { type: [integer, 'null'], minimum: 0, maximum: 30, x-status: planned }
+        slots:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: The disciplines of the matches of a tie, in playing order (disciplines of the tournament)
+          items: { $ref: '#/components/schemas/Discipline' }
+        maxMatchesPerPlayer: { type: [integer, 'null'], minimum: 1, maximum: 20, description: null = no limit }
+        strengthOrder:
+          type: [boolean, 'null']
+          description: |
+            When a discipline appears several times in a tie, number 1 is the strongest on paper:
+            in singles the player with the most ranking points in singles, in doubles the pair
+            with the most points added up in the ranking of the discipline (doubles or mixed).
+            Equal points are allowed in either order. Default false
+        lineupDeadlineMinutes:
+          type: [integer, 'null']
+          minimum: 0
+          maximum: 10080
+          description: How long before a tie its line-ups must be entered. Default 30
+        rosterRule:
+          allOf: [{ $ref: '#/components/schemas/TeamRosterRule' }]
+          x-status: planned
+          description: Planned. Default TEAM_CLUB
+        disciplineGenders: { type: [boolean, 'null'], x-status: planned, description: Planned. Default true }
+        forbiddenCombinations:
+          type: array
+          x-status: planned
+          description: Planned. Default none
+          items: { $ref: '#/components/schemas/TieDisciplinePair' }
+        matchOrder:
+          allOf: [{ $ref: '#/components/schemas/TieMatchOrder' }]
+          x-status: planned
+          description: Planned. Default FIXED
+        simultaneousMatches: { type: [boolean, 'null'], x-status: planned, description: Planned. Default true }
+        maxCourtsPerTie:
+          type: [integer, 'null']
+          minimum: 1
+          maximum: 20
+          x-status: planned
+          description: Planned. Default null (every free court)
+        tiePoints:
+          allOf: [{ $ref: '#/components/schemas/TiePoints' }]
+          x-status: planned
+          description: Planned. Default 3, 2, 1, 0
+        tieBreaks:
+          type: array
+          maxItems: 4
+          uniqueItems: true
+          x-status: planned
+          description: Planned. Default HEAD_TO_HEAD, MATCHES_DIFFERENCE, GAMES_DIFFERENCE, POINTS_DIFFERENCE
+          items: { $ref: '#/components/schemas/TieBreak' }
+
+    CaptainStatus:
+      type: string
+      description: INVITED (access sent, not used yet), ACTIVE (the captain has logged in)
+      enum: [INVITED, ACTIVE]
+
+    TeamCaptain:
+      type: object
+      required: [email, playerId, status, invitedAt]
+      properties:
+        email: { type: string, format: email }
+        playerId:
+          type: [string, 'null']
+          format: uuid
+          description: The player of the roster who is the captain; null for a captain who does not play
+        status: { $ref: '#/components/schemas/CaptainStatus' }
+        invitedAt: { type: string, format: date-time }
+
+    Team:
+      type: object
+      required: [id, tournamentId, eventId, name, clubId, clubName, managerAccountId, playerCount, issues, players,
+        createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        name: { type: string }
+        clubId: { type: [string, 'null'], format: uuid }
+        clubName: { type: [string, 'null'] }
+        managerAccountId:
+          type: [string, 'null']
+          format: uuid
+          description: The `TEAM_MANAGER` account of the captain, once the invitation is accepted
+        captain:
+          oneOf:
+            - $ref: '#/components/schemas/TeamCaptain'
+            - type: 'null'
+          x-status: planned
+          description: Planned. Null when no captain was invited; only for organizers and the captain
+        playerCount: { type: integer }
+        strength:
+          type: [number, 'null']
+          x-status: planned
+          description: |
+            Planned. Computed: for each player of the roster with at least one ranking, the
+            average of their ranking points in singles, doubles and mixed (the rankings they
+            have); then the average over those players. Null when no player is ranked.
+        strengthOverride:
+          type: [number, 'null']
+          x-status: planned
+          description: Planned. Set by the organizer; used instead of `strength` when not null
+        issues:
+          type: array
+          description: |
+            Team conditions not met yet: TEAM_SIZE, NOT_ENOUGH_WOMEN, NOT_ENOUGH_MEN (planned:
+            also TOO_MANY_WOMEN, TOO_MANY_MEN, PLAYER_NOT_IN_TEAM_CLUB after a change of the
+            rules or of a club). A line-up needs none
+          items: { $ref: '#/components/schemas/LineupIssue' }
+        players:
+          type: [array, 'null']
+          description: By name; only for organizers, clubs and the captain of the team, null otherwise
+          items: { $ref: '#/components/schemas/PlayerSummary' }
+        createdAt: { type: string, format: date-time }
+
+    TeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100 }
+        clubId: { type: [string, 'null'], format: uuid }
+        managerAccountId: { type: [string, 'null'], format: uuid, description: A TEAM_MANAGER account }
+        strengthOverride:
+          type: [number, 'null']
+          minimum: 0
+          x-status: planned
+          description: Planned. null = use the computed strength
+
+    TeamRef:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        clubName: { type: [string, 'null'], x-status: planned }
+
+    CaptainRequest:
+      type: object
+      properties:
+        playerId:
+          type: [string, 'null']
+          format: uuid
+          description: The captain is this player of the roster
+        email:
+          type: [string, 'null']
+          format: email
+          maxLength: 254
+          description: Required unless the player has an email
+
+    TieStatus:
+      type: string
+      description: |
+        SCHEDULED: a team is not known yet. READY: both teams known, line-ups to enter.
+        IN_PROGRESS: a match of the tie is on a court or over. FINISHED: every match is over,
+        or a relay tie reached its target. LEVEL: a knockout tie ended level on every criterion,
+        waiting for `decideTie`.
+      enum: [SCHEDULED, READY, IN_PROGRESS, FINISHED, LEVEL]
+
+    TieOutcome:
+      type: string
+      description: |
+        WIN: one team has more points. DRAW: level in a pool (match points only). WALKOVER: a
+        team forfeited the tie (`forfeitTie`). DECIDED: a level knockout tie given by the
+        organizer (`decideTie`).
+      enum: [WIN, DRAW, WALKOVER, DECIDED]
+
+    TieSource:
+      oneOf:
+        - type: object
+          required: [kind, pool, rank]
+          properties:
+            kind: { const: POOL_RANK }
+            pool: { type: string, example: A }
+            rank: { type: integer, minimum: 1 }
+        - type: object
+          required: [kind, tieId]
+          properties:
+            kind: { type: string, enum: [WINNER, LOSER] }
+            tieId: { type: string, format: uuid }
+      description: Where a team of a tie comes from while it is not known, like `MatchSource`
+
+    TieOrderWarning:
+      type: object
+      required: [slot, playerId, restMinutes]
+      properties:
+        slot: { type: integer, description: The match that starts too early for the player }
+        playerId: { type: string, format: uuid }
+        restMinutes:
+          type: integer
+          description: Planned rest since the previous match of the player, below `minimumRestMinutes`
+
+    Tie:
+      type: object
+      required: [id, tournamentId, eventId, teamA, teamB, startsAt, lineupDeadline, lineupA, lineupB, matchCount,
+        pointsA, pointsB, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        tournamentId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        number:
+          type: [integer, 'null']
+          x-status: planned
+          description: Planned. Tie number in the tournament, in schedule order like the match numbers
+        teamA:
+          oneOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: 'null'
+          description: Planned null while it comes from a source (`sourceA`)
+        teamB:
+          oneOf:
+            - $ref: '#/components/schemas/TeamRef'
+            - type: 'null'
+        sourceA:
+          oneOf:
+            - $ref: '#/components/schemas/TieSource'
+            - type: 'null'
+          x-status: planned
+        sourceB:
+          oneOf:
+            - $ref: '#/components/schemas/TieSource'
+            - type: 'null'
+          x-status: planned
+        round: { type: [integer, 'null'], minimum: 1, x-status: planned, description: Planned. As in `Match` }
+        pool: { type: [string, 'null'], x-status: planned }
+        bracketPosition: { type: [integer, 'null'], minimum: 1, x-status: planned }
+        phase:
+          oneOf:
+            - $ref: '#/components/schemas/MatchPhase'
+            - type: 'null'
+          x-status: planned
+          description: Planned. Null for a tie created by hand
+        status:
+          allOf: [{ $ref: '#/components/schemas/TieStatus' }]
+          x-status: planned
+        startsAt:
+          type: [string, 'null']
+          format: date-time
+          description: Planned start, set by the schedule or by hand; planned null before the schedule
+        plannedCourtIds:
+          type: array
+          x-status: planned
+          description: Planned. The courts the schedule gives the tie, by number
+          items: { type: string, format: uuid }
+        maxCourts:
+          type: [integer, 'null']
+          x-status: planned
+          description: Planned. For this tie, instead of `TeamRules.maxCourtsPerTie`
+        lineupDeadline:
+          type: [string, 'null']
+          format: date-time
+          description: startsAt − lineupDeadlineMinutes; planned null while `startsAt` is
+        lineupA:
+          oneOf:
+            - { $ref: '#/components/schemas/LineupStatus' }
+            - { type: 'null' }
+          description: null = not entered yet
+        lineupB:
+          oneOf:
+            - { $ref: '#/components/schemas/LineupStatus' }
+            - { type: 'null' }
+        lineupsPublishedAt:
+          type: [string, 'null']
+          format: date-time
+          x-status: planned
+          description: Planned. When the organizer published the two line-ups (`publishLineups`)
+        order:
+          type: array
+          x-status: planned
+          description: Planned. The slots in playing order (see `setTieOrder`)
+          items: { type: integer, minimum: 1 }
+        orderWarnings:
+          type: array
+          x-status: planned
+          items: { $ref: '#/components/schemas/TieOrderWarning' }
+        matchCount: { type: integer, description: 'Planned: created with the tie, one per slot' }
+        pointsA:
+          type: integer
+          description: |
+            The tie score of team A: matches won (1 match won = 1 point, a walkover included),
+            or, planned, in relay, the running score
+        pointsB: { type: integer }
+        winner:
+          oneOf:
+            - $ref: '#/components/schemas/MatchSide'
+            - type: 'null'
+          x-status: planned
+          description: Planned. Set when the tie is over; null for a draw
+        outcome:
+          oneOf:
+            - $ref: '#/components/schemas/TieOutcome'
+            - type: 'null'
+          x-status: planned
+        matchesWonA: { type: integer, x-status: planned, description: Planned. Matches won by team A }
+        matchesWonB: { type: integer, x-status: planned }
+        gamesWonA: { type: integer, x-status: planned, description: Planned. Games won by team A over the matches }
+        gamesWonB: { type: integer, x-status: planned }
+        rallyPointsA:
+          type: integer
+          x-status: planned
+          description: Planned. Points scored by team A over the matches (in relay, its running score)
+        rallyPointsB: { type: integer, x-status: planned }
+        createdAt: { type: string, format: date-time }
+
+    CreateTieRequest:
+      type: object
+      required: [teamAId, teamBId]
+      properties:
+        teamAId: { type: string, format: uuid }
+        teamBId: { type: string, format: uuid }
+        startsAt: { type: [string, 'null'], format: date-time, description: 'Planned: optional, the schedule can place it' }
+
+    UpdateTieRequest:
+      type: object
+      properties:
+        startsAt: { type: string, format: date-time }
+        maxCourts: { type: [integer, 'null'], minimum: 1, maximum: 20, x-status: planned }
+
+    TieWinnerRequest:
+      type: object
+      required: [winner]
+      properties:
+        winner: { $ref: '#/components/schemas/MatchSide' }
+
+    LineupPlayer:
+      type: object
+      required: [id, firstName, lastName, gender]
+      properties:
+        id: { type: string, format: uuid }
+        firstName: { type: string }
+        lastName: { type: string }
+        gender: { $ref: '#/components/schemas/Gender' }
+
+    TieMatch:
+      type: object
+      required: [slot, discipline, label, match, playersA, playersB]
+      properties:
+        slot: { type: integer }
+        discipline: { $ref: '#/components/schemas/Discipline' }
+        label: { type: string, example: MS1 }
+        match: { $ref: '#/components/schemas/Match' }
+        playersA:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+        playersB:
+          type: array
+          items: { $ref: '#/components/schemas/LineupPlayer' }
+
+    LineupStatus:
+      type: string
+      description: |
+        DRAFT (planned): saved by the captain, not sent. SUBMITTED: sent, waiting for the
+        organizer. VALIDATED: accepted, locked for the captain. REJECTED: refused with a reason,
+        to change and send again.
+      enum: [DRAFT, SUBMITTED, VALIDATED, REJECTED]
+
+    Lineup:
+      type: object
+      required: [tieId, teamId, status, slots, submittedAt, reviewedAt, rejectionReason]
+      properties:
+        tieId: { type: string, format: uuid }
+        teamId: { type: string, format: uuid }
+        status: { $ref: '#/components/schemas/LineupStatus' }
+        slots:
+          type: array
+          description: Every match of the tie, in the order of the composition
+          items:
+            allOf:
+              - $ref: '#/components/schemas/TieSlot'
+              - type: object
+                required: [players]
+                properties:
+                  players:
+                    type: array
+                    description: Empty for a slot not filled yet (draft)
+                    items: { $ref: '#/components/schemas/LineupPlayer' }
+        submittedAt: { type: [string, 'null'], format: date-time, description: 'Planned: null for a draft never sent' }
+        reviewedAt: { type: [string, 'null'], format: date-time }
+        rejectionReason: { type: [string, 'null'] }
+        reopenedUntil:
+          type: [string, 'null']
+          format: date-time
+          x-status: planned
+          description: Planned. The captain can change it until then, after the deadline (`reopenLineup`)
+        updatedBy:
+          type: [string, 'null']
+          enum: [CAPTAIN, ORGANIZER, null]
+          x-status: planned
+
+    LineupRequest:
+      type: object
+      required: [slots]
+      properties:
+        slots:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [slot, playerIds]
+            properties:
+              slot: { type: integer, minimum: 1 }
+              playerIds:
+                type: array
+                maxItems: 2
+                description: One player in singles, two in doubles; planned empty in a draft
+                items: { type: string, format: uuid }
+        submit:
+          type: boolean
+          default: true
+          x-status: planned
+          description: Planned. false saves a `DRAFT` without checking it
+
+    LineupIssue:
+      type: object
+      required: [code, slot, playerId, message]
+      properties:
+        code:
+          type: string
+          description: |
+            TEAM_SIZE, NOT_ENOUGH_WOMEN, NOT_ENOUGH_MEN (the team), UNKNOWN_SLOT,
+            WRONG_PLAYER_COUNT, PLAYER_TWICE_IN_MATCH, PLAYER_NOT_IN_TEAM, WRONG_GENDER,
+            TOO_MANY_MATCHES, FORBIDDEN_COMBINATION, STRENGTH_ORDER; planned: MISSING_SLOT,
+            TOO_MANY_WOMEN, TOO_MANY_MEN, PLAYER_NOT_IN_TEAM_CLUB
+        slot: { type: [integer, 'null'], description: The match concerned }
+        playerId: { type: [string, 'null'], format: uuid, description: The player concerned }
+        message: { type: string }
+
+    LineupProblem:
+      allOf:
+        - $ref: '#/components/schemas/ProblemDetail'
+        - type: object
+          properties:
+            issues:
+              type: array
+              items: { $ref: '#/components/schemas/LineupIssue' }
