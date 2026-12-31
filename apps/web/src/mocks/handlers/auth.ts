@@ -51,7 +51,9 @@ const PUBLIC_READS = [
   /^\/api\/tournaments\/[^/]+\/(events|courts|matches|match-queue|court-assignments|entries)$/,
   /^\/api\/matches\/[^/]+$/,
   /^\/api\/events\/[^/]+\/draw\/standings$/,
-  /^\/api\/events\/[^/]+\/teams$/,
+  /^\/api\/events\/[^/]+\/(teams|ties)$/,
+  /^\/api\/tournaments\/[^/]+\/ties$/,
+  /^\/api\/ties\/[^/]+(\/matches)?$/,
   /^\/api\/teams\/(?!mine$)[^/]+$/,
 ];
 const TOKEN_PREFIX = 'mock-token.';

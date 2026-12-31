@@ -1,5 +1,6 @@
 import type {
   Court,
+  Tie,
   Organization,
   ScheduleEventSetting,
   ScheduleStatus,
@@ -212,4 +213,5 @@ export const db = {
   teams: team.teams,
   captainAccounts: team.captainAccounts,
   sentEmails: [] as SentEmail[],
+  ties: [] as Tie[],
 };

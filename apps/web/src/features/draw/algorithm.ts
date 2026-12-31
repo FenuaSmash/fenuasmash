@@ -71,7 +71,9 @@ const shuffle = <T>(items: T[], random: Random) => {
 };
 
 const clubsOf = (entry: DrawEntry) =>
-  [entry.player.clubName, entry.partner?.clubName].filter((c): c is string => !!c);
+  [entry.team?.clubName, entry.player?.clubName, entry.partner?.clubName].filter(
+    (c): c is string => !!c,
+  );
 
 const shareClub = (a: DrawEntry, b: DrawEntry) => {
   const clubs = clubsOf(a);

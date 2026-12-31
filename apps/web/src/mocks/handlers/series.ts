@@ -3,6 +3,7 @@ import type { Event, SeriesSplitRequest } from '@/api/models';
 import { MAX_SERIES, MIN_SERIES_ENTRIES, seriesEventName } from '@/features/series/naming';
 import { db } from '../data';
 import { isDrawPublished } from './draws';
+import { eventTeams } from './teams';
 import { normalize, problem } from './utils';
 
 const invalid = (detail: string) => problem(400, 'INVALID_SERIES_SPLIT', detail);
@@ -25,10 +26,16 @@ export const seriesHandlers = [
       return invalid('Series labels must be filled and different');
     }
 
+    const teamEvent =
+      db.tournaments.find((t) => t.id === source.tournamentId)?.competitionType === 'TEAM';
     const confirmed = new Set(
-      db.registrations
-        .filter((r) => r.eventId === source.id && r.status === 'CONFIRMED')
-        .map((r) => r.id),
+      teamEvent
+        ? eventTeams(source.id)
+            .filter((t) => t.issues.length === 0)
+            .map((t) => t.id)
+        : db.registrations
+            .filter((r) => r.eventId === source.id && r.status === 'CONFIRMED')
+            .map((r) => r.id),
     );
     const ids = series.flatMap((s) => s.registrationIds);
     if (new Set(ids).size !== ids.length || ids.some((id) => !confirmed.has(id))) {
@@ -69,6 +76,9 @@ export const seriesHandlers = [
     series.forEach((s, i) => {
       for (const registration of db.registrations) {
         if (s.registrationIds.includes(registration.id)) registration.eventId = created[i].id;
+      }
+      for (const team of db.teams) {
+        if (s.registrationIds.includes(team.id)) team.eventId = created[i].id;
       }
     });
     return HttpResponse.json({ events: created }, { status: 201 });

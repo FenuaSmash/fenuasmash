@@ -10,7 +10,7 @@ export function SeedBadge({ seed }: { seed: number }) {
 }
 
 export function EntryLabel({ entry, compact = false }: { entry: DrawEntry; compact?: boolean }) {
-  const clubs = [entry.player.clubName, entry.partner?.clubName]
+  const clubs = [entry.team?.clubName, entry.player?.clubName, entry.partner?.clubName]
     .filter((c, i, list) => c && list.indexOf(c) === i)
     .join(' / ');
   return (
@@ -18,7 +18,8 @@ export function EntryLabel({ entry, compact = false }: { entry: DrawEntry; compa
       {entry.seed !== null && <SeedBadge seed={entry.seed} />}
       <span className="min-w-0">
         <span className="block truncate font-medium">
-          {playerName(entry.player)}
+          {entry.team?.name}
+          {entry.player && playerName(entry.player)}
           {entry.partner && ` / ${playerName(entry.partner)}`}
         </span>
         {!compact && <span className="text-sable-600 block truncate text-xs">{clubs}</span>}

@@ -112,6 +112,17 @@ const drawPublished = (eventId: string) =>
 const asRoster = (players: ReturnType<typeof rosterOf>) =>
   players.map((p) => ({ ...p, clubId: p.club.id }));
 
+export const playsTies = (teamId: string) =>
+  db.ties.some((t) => t.teamA?.id === teamId || t.teamB?.id === teamId);
+
+function dropDraftDraw(eventId: string) {
+  db.draws = db.draws.filter((d) => d.eventId !== eventId || d.status === 'PUBLISHED');
+}
+
+export function eventTeams(eventId: string) {
+  return db.teams.filter((t) => t.eventId === eventId).map((t) => toTeam(t, undefined));
+}
+
 function toTeam(team: TeamRecord, viewer: CurrentUser | undefined): Team {
   const players = rosterOf(team);
   const rules = rulesOf(team.tournamentId);
@@ -288,6 +299,7 @@ export const teamHandlers = [
       createdAt: new Date().toISOString(),
     };
     db.teams = [...db.teams, team];
+    dropDraftDraw(team.eventId);
     return HttpResponse.json(toTeam(team, viewer), { status: 201 });
   }),
 
@@ -323,8 +335,10 @@ export const teamHandlers = [
     if (override !== team.strengthOverride && drawPublished(team.eventId)) {
       return problem(409, 'DRAW_PUBLISHED', 'The draw is published');
     }
+    const clubId = body.clubId === undefined ? team.clubId : body.clubId;
+    if (override !== team.strengthOverride || clubId !== team.clubId) dropDraftDraw(team.eventId);
     team.name = body.name.trim();
-    team.clubId = body.clubId === undefined ? team.clubId : body.clubId;
+    team.clubId = clubId;
     team.strengthOverride = override;
     return HttpResponse.json(toTeam(team, viewer));
   }),
@@ -334,8 +348,10 @@ export const teamHandlers = [
     const { viewer, team } = findTeam(request, params.teamId);
     if (viewer?.role === 'TEAM_MANAGER' || viewer?.role === 'CLUB') return forbidden();
     if (!team) return problem(404, 'TEAM_NOT_FOUND', 'Team not found');
-    if (drawPublished(team.eventId)) return problem(409, 'TEAM_IN_TIE', 'The team plays ties');
+    if (playsTies(team.id)) return problem(409, 'TEAM_IN_TIE', 'The team plays ties');
+    if (drawPublished(team.eventId)) return problem(409, 'DRAW_PUBLISHED', 'The draw is published');
     db.teams = db.teams.filter((t) => t.id !== team.id);
+    dropDraftDraw(team.eventId);
     return new HttpResponse(null, { status: 204 });
   }),
 
@@ -366,6 +382,7 @@ export const teamHandlers = [
     if (issue === 'PLAYER_IN_TEAM') return HttpResponse.json(toTeam(team, viewer));
     if (issue) return problem(409, issue, 'The player cannot join this team');
     team.playerIds = [...team.playerIds, player.id];
+    dropDraftDraw(team.eventId);
     return HttpResponse.json(toTeam(team, viewer));
   }),
 
@@ -381,6 +398,7 @@ export const teamHandlers = [
       return problem(404, 'TEAM_MEMBER_NOT_FOUND', 'Not a player of this team');
     }
     team.playerIds = team.playerIds.filter((id) => id !== params.playerId);
+    dropDraftDraw(team.eventId);
     const captain = team.captain;
     if (captain && captain.playerId === params.playerId)
       team.captain = { ...captain, playerId: null };

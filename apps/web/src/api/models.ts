@@ -232,8 +232,9 @@ export type DrawEntry = {
   registrationId: string;
   seed: number | null;
   points: number | null;
-  player: PlayerSummary;
+  player: PlayerSummary | null;
   partner: PlayerSummary | null;
+  team?: TeamRef | null;
 };
 
 export type Pool = {
@@ -366,6 +367,8 @@ export type Match = {
   calledAt?: IsoDate | null;
   umpire?: string | null;
   serviceJudge?: string | null;
+  tieId?: string | null;
+  tieSlot?: number | null;
 };
 export type GameScore = { a: number; b: number };
 export type MatchScore = { games: GameScore[]; winner: MatchSide | null };
@@ -449,3 +452,61 @@ export type Schedule = {
   warnings: ScheduleWarning[];
 };
 export type ScheduleMoveRequest = { matchId: string; plannedStartAt: IsoDate; courtId: string };
+
+export type TeamRef = { id: string; name: string; clubName?: string | null };
+
+export type TieSource =
+  { kind: 'POOL_RANK'; pool: string; rank: number } | { kind: 'WINNER' | 'LOSER'; tieId: string };
+
+export type TieStatus = 'SCHEDULED' | 'READY' | 'IN_PROGRESS' | 'FINISHED' | 'LEVEL';
+export type TieOutcome = 'WIN' | 'DRAW' | 'WALKOVER' | 'DECIDED';
+export type LineupStatus = 'DRAFT' | 'SUBMITTED' | 'VALIDATED' | 'REJECTED';
+export type TieOrderWarning = { slot: number; playerId: string; restMinutes: number };
+
+export type Tie = {
+  id: string;
+  tournamentId: string;
+  eventId: string;
+  number: number | null;
+  teamA: TeamRef | null;
+  teamB: TeamRef | null;
+  sourceA: TieSource | null;
+  sourceB: TieSource | null;
+  round: number | null;
+  pool: string | null;
+  bracketPosition: number | null;
+  phase: MatchPhase | null;
+  status: TieStatus;
+  startsAt: IsoDate | null;
+  plannedCourtIds: string[];
+  maxCourts: number | null;
+  lineupDeadline: IsoDate | null;
+  lineupA: LineupStatus | null;
+  lineupB: LineupStatus | null;
+  lineupsPublishedAt: IsoDate | null;
+  order: number[];
+  orderWarnings: TieOrderWarning[];
+  matchCount: number;
+  pointsA: number;
+  pointsB: number;
+  winner: MatchSide | null;
+  outcome: TieOutcome | null;
+  matchesWonA: number;
+  matchesWonB: number;
+  gamesWonA: number;
+  gamesWonB: number;
+  rallyPointsA: number;
+  rallyPointsB: number;
+  createdAt: IsoDate;
+};
+
+export type LineupPlayer = Pick<Player, 'id' | 'firstName' | 'lastName' | 'gender'>;
+
+export type TieMatch = {
+  slot: number;
+  discipline: Discipline;
+  label: string;
+  match: Match;
+  playersA: LineupPlayer[];
+  playersB: LineupPlayer[];
+};

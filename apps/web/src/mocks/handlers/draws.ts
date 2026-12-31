@@ -2,9 +2,11 @@ import { delay, http, HttpResponse } from 'msw';
 import type { Draw, DrawSettings, DrawSlotRef } from '@/api/models';
 import { DrawSettingsError, makeDraw, toDrawEntries } from '@/features/draw/algorithm';
 import { generateEventMatches } from '@/features/schedule/generate';
+import { createTies, teamDrawEntries, teamRef } from '@/features/teams/ties';
 import { db } from '../data';
 import { nextNumber, stampMatches } from '../matches';
 import { poolStandings } from '../standings';
+import { eventTeams } from './teams';
 import { problem } from './utils';
 
 const findEvent = (id: unknown) => db.events.find((e) => e.id === id);
@@ -66,12 +68,18 @@ export const drawHandlers = [
     const tournament = db.tournaments.find((t) => t.id === event.tournamentId);
     const settings = (await request.json()) as DrawSettings;
 
+    const teamEvent = tournament?.competitionType === 'TEAM';
     const registrations = db.registrations.filter((r) => r.eventId === event.id);
     const confirmed = registrations.filter((r) => r.status === 'CONFIRMED');
+    const teams = teamEvent ? eventTeams(event.id) : [];
+    const ranked = teamEvent ? teamDrawEntries(teams) : toDrawEntries(confirmed, event.discipline);
+    const excluded = teamEvent
+      ? teams.filter((t) => t.issues.length > 0).map((t) => t.id)
+      : registrations.filter((r) => r.status !== 'CONFIRMED').map((r) => r.id);
     try {
       const plan = makeDraw({
         format: tournament?.drawFormat ?? 'POOLS_THEN_ELIMINATION',
-        ranked: toDrawEntries(confirmed, event.discipline),
+        ranked,
         poolCount: settings.poolCount,
         qualifiersPerPool: settings.qualifiersPerPool,
         seedCount: settings.seedCount,
@@ -82,9 +90,7 @@ export const drawHandlers = [
         seedCount: plan.seedCount,
         pools: plan.pools,
         bracket: plan.bracket,
-        excludedRegistrationIds: registrations
-          .filter((r) => r.status !== 'CONFIRMED')
-          .map((r) => r.id),
+        excludedRegistrationIds: excluded,
         createdAt: new Date().toISOString(),
         publishedAt: null,
       };
@@ -118,7 +124,28 @@ export const drawHandlers = [
     draw.status = 'PUBLISHED';
     draw.publishedAt = new Date().toISOString();
     const event = db.events.find((e) => e.id === draw.eventId);
-    if (event && !db.matches.some((m) => m.eventId === event.id && m.phase)) {
+    const tournament = db.tournaments.find((t) => t.id === event?.tournamentId);
+    if (event && tournament?.competitionType === 'TEAM') {
+      if (!db.ties.some((t) => t.eventId === event.id)) {
+        const rules = db.teamRules.find((r) => r.tournamentId === tournament.id);
+        const { ties, matches } = createTies({
+          event,
+          draw,
+          slots: rules?.slots ?? [],
+          teams: new Map(eventTeams(event.id).map((t) => [t.id, teamRef(t)])),
+          firstTieNumber:
+            Math.max(
+              0,
+              ...db.ties.filter((t) => t.tournamentId === tournament.id).map((t) => t.number ?? 0),
+            ) + 1,
+          firstMatchNumber: nextNumber(db.matches, tournament.id),
+          newId: () => crypto.randomUUID(),
+          now: draw.publishedAt,
+        });
+        db.ties.push(...ties);
+        db.matches.push(...matches);
+      }
+    } else if (event && !db.matches.some((m) => m.eventId === event.id && m.phase)) {
       const generated = generateEventMatches(
         event,
         draw,
