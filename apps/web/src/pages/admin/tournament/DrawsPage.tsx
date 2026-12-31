@@ -20,6 +20,7 @@ import { SeriesPanel } from '@/features/series/components/SeriesPanel';
 import { SeriesSplitForm } from '@/features/series/components/SeriesSplitForm';
 import { MIN_SERIES_ENTRIES } from '@/features/series/naming';
 import { teamsQuery } from '@/features/teams/api';
+import { TeamDrawProgress } from '@/features/teams/components/TeamDrawProgress';
 import { TieList } from '@/features/teams/components/TieList';
 import { isComplete, teamDrawEntries } from '@/features/teams/ties';
 import { useEventTies } from '@/features/teams/ties-api';
@@ -195,7 +196,12 @@ export function DrawsPage() {
               <h3 className="font-display text-lg font-semibold">{t('teams.ties.title')}</h3>
               {ties.isPending && <p className="text-sable-600">{t('common.loading')}</p>}
               {ties.isError && <ErrorMessage>{errorMessage(ties.error)}</ErrorMessage>}
-              {ties.data && <TieList ties={ties.data} />}
+              {ties.data && (
+                <>
+                  <TeamDrawProgress eventId={draw.data.eventId} ties={ties.data} />
+                  <TieList ties={ties.data} organizer />
+                </>
+              )}
             </section>
           )}
 

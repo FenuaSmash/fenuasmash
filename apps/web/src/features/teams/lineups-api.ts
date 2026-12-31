@@ -1,5 +1,13 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import type { Lineup, LineupRequest, Team, Tie, TieMatch, UpdateTieRequest } from '@/api/models';
+import type {
+  Lineup,
+  LineupRequest,
+  MatchSide,
+  Team,
+  Tie,
+  TieMatch,
+  UpdateTieRequest,
+} from '@/api/models';
 import { api, ApiError } from '@/lib/api-client';
 import { queryKeys } from '@/lib/query-keys';
 
@@ -42,6 +50,9 @@ const refreshTies = (qc: QueryClient, tieId: string) =>
   Promise.all([
     qc.invalidateQueries({ predicate: (query) => query.queryKey[2] === 'ties' }),
     qc.invalidateQueries({ queryKey: ['ties', tieId] }),
+    qc.invalidateQueries({
+      predicate: (query) => query.queryKey[0] === 'events' && query.queryKey[2] === 'draw',
+    }),
     qc.invalidateQueries({
       predicate: (query) =>
         query.queryKey[0] === 'tournaments' &&
@@ -109,3 +120,13 @@ export function useTie(tieId: string) {
     enabled: tieId !== '',
   });
 }
+
+export const useForfeitTie = (tieId: string) =>
+  useTieMutation(tieId, (winner: MatchSide) =>
+    api<Tie>(`/ties/${tieId}/walkover`, { method: 'POST', body: JSON.stringify({ winner }) }),
+  );
+
+export const useDecideTie = (tieId: string) =>
+  useTieMutation(tieId, (winner: MatchSide) =>
+    api<Tie>(`/ties/${tieId}/decide`, { method: 'POST', body: JSON.stringify({ winner }) }),
+  );
