@@ -36,7 +36,7 @@ export function LoginPage() {
     formState: { errors },
   } = useForm<LoginValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: { email: '', password: '' },
+    defaultValues: { email: searchParams.get('email') ?? '', password: '' },
   });
 
   if (readSession() && !login.isPending) return <Navigate to={redirect} replace />;

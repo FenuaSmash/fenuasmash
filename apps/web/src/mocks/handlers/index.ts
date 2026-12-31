@@ -15,6 +15,7 @@ import { drawHandlers } from './draws';
 import { scoreCorrectionHandlers } from './score-corrections';
 import { seriesHandlers } from './series';
 import { teamHandlers } from './teams';
+import { lineupHandlers } from './lineups';
 import { tieHandlers } from './ties';
 export const handlers = [
   ...authHandlers,
@@ -35,4 +36,5 @@ export const handlers = [
   ...seriesHandlers,
   ...teamHandlers,
   ...tieHandlers,
+  ...lineupHandlers,
 ];

@@ -5,7 +5,8 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { secondaryButtonClass } from '@/components/ui/styles';
 import { readSession, UNAUTHORIZED_EVENT, notifyUnauthorized } from '@/lib/session';
 import { useErrorMessage } from '@/lib/use-error-message';
-import { ADMIN_ROLES, loginPath } from '../access';
+import type { UserRole } from '@/api/models';
+import { ADMIN_ROLES, homeOf, loginPath } from '../access';
 import { useCurrentUser, useLogout } from '../api';
 
 const MAX_TIMEOUT = 2_147_483_647;
@@ -32,7 +33,7 @@ function Forbidden() {
   );
 }
 
-export function RequireAuth() {
+export function RequireAuth({ roles = ADMIN_ROLES }: { roles?: readonly UserRole[] }) {
   const { t } = useTranslation();
   const errorMessage = useErrorMessage();
   const location = useLocation();
@@ -74,6 +75,9 @@ export function RequireAuth() {
       </Centered>
     );
   }
-  if (!ADMIN_ROLES.includes(me.data.role)) return <Forbidden />;
+  if (!roles.includes(me.data.role)) {
+    const home = homeOf(me.data.role);
+    return home ? <Navigate to={home} replace /> : <Forbidden />;
+  }
   return <Outlet />;
 }

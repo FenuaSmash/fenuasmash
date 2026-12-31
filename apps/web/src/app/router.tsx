@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router';
 import { AdminLayout } from './layouts/AdminLayout';
+import { CaptainLayout } from './layouts/CaptainLayout';
 import { PublicLayout } from './layouts/PublicLayout';
 import { DisplayLayout } from './layouts/DisplayLayout';
 import { OverlayLayout } from './layouts/OverlayLayout';
@@ -9,6 +10,10 @@ import { DisplayPage } from '@/pages/display/DisplayPage';
 import { OverlayPage } from '@/pages/overlay/OverlayPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { LoginPage } from '@/pages/LoginPage';
+import { CaptainHomePage } from '@/pages/captain/CaptainHomePage';
+import { CaptainLineupPage } from '@/pages/captain/CaptainLineupPage';
+import { LineupsPage } from '@/pages/admin/tournament/LineupsPage';
+import { CAPTAIN_ROLES } from '@/features/auth/access';
 import { RequireAuth } from '@/features/auth/components/RequireAuth';
 import { CreateTournamentPage } from '@/pages/admin/CreateTournamentPage';
 import { TournamentLayout } from '@/pages/admin/tournament/TournamentLayout';
@@ -59,6 +64,7 @@ export const router = createBrowserRouter([
               { path: 'distribution', element: <DistributionPage /> },
               { path: 'draws', element: <DrawsPage /> },
               { path: 'schedule', element: <SchedulePage /> },
+              { path: 'lineups', element: <LineupsPage /> },
               { path: 'matches', element: <MatchesPage /> },
               { path: 'scores', element: <ScoresPage /> },
               { path: 'tablets', element: <TabletsPage /> },
@@ -70,6 +76,19 @@ export const router = createBrowserRouter([
           { path: 'clubs', element: <ClubsPage /> },
           { path: 'clubs/new', element: <CreateClubPage /> },
           { path: 'clubs/:clubId', element: <EditClubPage /> },
+        ],
+      },
+    ],
+  },
+  {
+    element: <RequireAuth roles={CAPTAIN_ROLES} />,
+    children: [
+      {
+        path: '/captain',
+        element: <CaptainLayout />,
+        children: [
+          { index: true, element: <CaptainHomePage /> },
+          { path: 'ties/:tieId/teams/:teamId', element: <CaptainLineupPage /> },
         ],
       },
     ],

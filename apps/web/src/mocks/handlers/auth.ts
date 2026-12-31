@@ -52,7 +52,7 @@ const PUBLIC_READS = [
   /^\/api\/matches\/[^/]+$/,
   /^\/api\/events\/[^/]+\/draw\/standings$/,
   /^\/api\/events\/[^/]+\/(teams|ties)$/,
-  /^\/api\/tournaments\/[^/]+\/ties$/,
+  /^\/api\/tournaments\/[^/]+\/(ties|team-rules)$/,
   /^\/api\/ties\/[^/]+(\/matches)?$/,
   /^\/api\/teams\/(?!mine$)[^/]+$/,
 ];

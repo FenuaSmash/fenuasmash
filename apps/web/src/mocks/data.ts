@@ -13,7 +13,12 @@ import { clubs, players } from './people';
 import { seedPlay } from './matches';
 import { seedPreparation } from './preparation';
 import { seedRegistrations } from './registrations';
-import { seedTeamTournament, type SentEmail } from './team-tournament';
+import {
+  seedTeamCup,
+  seedTeamTournament,
+  type LineupRecord,
+  type SentEmail,
+} from './team-tournament';
 
 const now = '2026-10-28T00:00:00.000Z';
 
@@ -188,6 +193,8 @@ const { draws, matches } = seedPlay(events, registrations, courts);
 const preparation = seedPreparation(tournaments[1], players);
 const team = seedTeamTournament(organizations[0].id, now, clubs);
 tournaments.push(team.tournament);
+const cup = seedTeamCup(organizations[0].id, now, clubs, team.players, team.captainAccounts[0].id);
+tournaments.push(cup.tournament);
 const schedules: {
   tournamentId: string;
   status: ScheduleStatus;
@@ -199,19 +206,20 @@ const schedules: {
 export const db = {
   organizations,
   tournaments,
-  courts: [...courts, ...preparation.courts, ...team.courts],
-  events: [...events, ...preparation.events, ...team.events],
+  courts: [...courts, ...preparation.courts, ...team.courts, ...cup.courts],
+  events: [...events, ...preparation.events, ...team.events, ...cup.events],
   clubs,
   players: [...players, ...team.players],
   registrations: [...registrations, ...preparation.registrations],
-  draws,
+  draws: [...draws, cup.draw],
   tablets,
-  matches,
+  matches: [...matches, ...cup.matches],
   schedules,
   scoreCorrections: [] as ScoreCorrection[],
-  teamRules: team.teamRules,
-  teams: team.teams,
+  teamRules: [...team.teamRules, ...cup.teamRules],
+  teams: [...team.teams, ...cup.teams],
   captainAccounts: team.captainAccounts,
   sentEmails: [] as SentEmail[],
-  ties: [] as Tie[],
+  ties: cup.ties as Tie[],
+  lineups: cup.lineups as LineupRecord[],
 };

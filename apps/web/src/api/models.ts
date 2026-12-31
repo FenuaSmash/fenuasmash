@@ -369,6 +369,8 @@ export type Match = {
   serviceJudge?: string | null;
   tieId?: string | null;
   tieSlot?: number | null;
+  playersA?: string[] | null;
+  playersB?: string[] | null;
 };
 export type GameScore = { a: number; b: number };
 export type MatchScore = { games: GameScore[]; winner: MatchSide | null };
@@ -510,3 +512,24 @@ export type TieMatch = {
   playersA: LineupPlayer[];
   playersB: LineupPlayer[];
 };
+
+export type LineupSlot = TieSlot & { players: LineupPlayer[] };
+
+export type Lineup = {
+  tieId: string;
+  teamId: string;
+  status: LineupStatus;
+  slots: LineupSlot[];
+  submittedAt: IsoDate | null;
+  reviewedAt: IsoDate | null;
+  rejectionReason: string | null;
+  reopenedUntil: IsoDate | null;
+  updatedBy: 'CAPTAIN' | 'ORGANIZER' | null;
+};
+
+export type LineupRequest = {
+  slots: { slot: number; playerIds: string[] }[];
+  submit?: boolean;
+};
+
+export type UpdateTieRequest = { startsAt?: IsoDate; maxCourts?: number | null };

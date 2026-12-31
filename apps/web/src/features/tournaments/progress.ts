@@ -18,7 +18,8 @@ export type NextAction =
 
 export type StepPage = {
   path: string;
-  label: 'settings' | 'events' | 'distribution' | 'draws' | 'matches' | 'scores' | 'tablets';
+  label:
+    'settings' | 'events' | 'distribution' | 'draws' | 'lineups' | 'matches' | 'scores' | 'tablets';
 };
 
 export const STEPS: { id: StepId; pages: StepPage[] }[] = [
@@ -41,6 +42,7 @@ export const STEPS: { id: StepId; pages: StepPage[] }[] = [
   {
     id: 'matchday',
     pages: [
+      { path: 'lineups', label: 'lineups' },
       { path: 'matches', label: 'matches' },
       { path: 'scores', label: 'scores' },
       { path: 'tablets', label: 'tablets' },
@@ -53,7 +55,7 @@ export const STEP_PATHS: Record<StepId, string[]> = {
   registrations: ['registrations', 'teams'],
   draws: ['distribution', 'draws'],
   schedule: ['schedule'],
-  matchday: ['matches', 'scores', 'tablets'],
+  matchday: ['lineups', 'matches', 'scores', 'tablets'],
 };
 
 export const SOON_STEPS: StepId[] = [];
@@ -94,12 +96,18 @@ export function stepOf(path: string): StepId {
 
 export const TEAM_HIDDEN_PAGES = ['distribution'];
 
+export const INDIVIDUAL_HIDDEN_PAGES = ['lineups'];
+
 export const stepPath = (id: StepId, teamCompetition: boolean) =>
   teamCompetition && id === 'registrations'
     ? 'teams'
     : teamCompetition && id === 'draws'
       ? 'draws'
-      : STEP_PATHS[id][0];
+      : id === 'matchday'
+        ? teamCompetition
+          ? 'lineups'
+          : 'matches'
+        : STEP_PATHS[id][0];
 
 export function drawableEvents(events: Event[]) {
   const parents = new Set(events.map((e) => e.parentEventId).filter((id) => id !== null));

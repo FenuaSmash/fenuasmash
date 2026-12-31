@@ -1,3 +1,4 @@
+import type { LineupIssue } from '@/api/models';
 import { notifyUnauthorized, readSession } from './session';
 
 export type FieldError = { field: string; message: string };
@@ -6,12 +7,20 @@ export class ApiError extends Error {
   readonly status: number;
   readonly code?: string;
   readonly fieldErrors: FieldError[];
+  readonly issues: LineupIssue[];
 
-  constructor(status: number, message: string, code?: string, fieldErrors: FieldError[] = []) {
+  constructor(
+    status: number,
+    message: string,
+    code?: string,
+    fieldErrors: FieldError[] = [],
+    issues: LineupIssue[] = [],
+  ) {
     super(message);
     this.status = status;
     this.code = code;
     this.fieldErrors = fieldErrors;
+    this.issues = issues;
   }
 }
 
@@ -31,6 +40,7 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
       body?.detail ?? `HTTP ${res.status}`,
       body?.code,
       Array.isArray(body?.errors) ? body.errors : [],
+      Array.isArray(body?.issues) ? body.issues : [],
     );
   }
   return body as T;

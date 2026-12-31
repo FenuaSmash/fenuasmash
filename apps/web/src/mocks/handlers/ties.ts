@@ -1,6 +1,7 @@
 import { delay, http, HttpResponse } from 'msw';
-import type { Tie, TieMatch } from '@/api/models';
+import type { LineupPlayer, Tie, TieMatch } from '@/api/models';
 import { db } from '../data';
+import { accountFrom } from './auth';
 import { problem } from './utils';
 
 const courtNumber = (tie: Tie) =>
@@ -38,27 +39,51 @@ export const tieHandlers = [
     return tie ? HttpResponse.json(tie) : problem(404, 'TIE_NOT_FOUND', 'Tie not found');
   }),
 
-  http.get('/api/ties/:tieId/matches', async ({ params }) => {
+  http.get('/api/ties/:tieId/matches', async ({ params, request }) => {
     await delay();
     const tie = db.ties.find((t) => t.id === params.tieId);
     if (!tie) return problem(404, 'TIE_NOT_FOUND', 'Tie not found');
+    const viewer = accountFrom(request);
+    const organizer = viewer?.role === 'ADMIN' || viewer?.role === 'ORGANIZER';
     const slots = db.teamRules.find((r) => r.tournamentId === tie.tournamentId)?.slots ?? [];
+    const lineupIds = (teamId: string | undefined, slot: number) =>
+      db.lineups
+        .find((l) => l.tieId === tie.id && l.teamId === teamId)
+        ?.slots.find((s) => s.slot === slot)?.playerIds ?? [];
+    const players = (ids: string[]): LineupPlayer[] =>
+      ids.flatMap((id) =>
+        db.players
+          .filter((p) => p.id === id)
+          .map((p) => ({
+            id: p.id,
+            firstName: p.firstName,
+            lastName: p.lastName,
+            gender: p.gender,
+          })),
+      );
     const matches: TieMatch[] = db.matches
       .filter((m) => m.tieId === tie.id)
       .flatMap((match) => {
         const slot = slots.find((s) => s.slot === match.tieSlot);
-        return slot
-          ? [
-              {
-                slot: slot.slot,
-                discipline: slot.discipline,
-                label: slot.label,
-                match,
-                playersA: [],
-                playersB: [],
-              },
-            ]
-          : [];
+        if (!slot) return [];
+        const side = (published: string[] | null | undefined, teamId: string | undefined) =>
+          players(
+            tie.lineupsPublishedAt
+              ? (published ?? [])
+              : organizer
+                ? lineupIds(teamId, slot.slot)
+                : [],
+          );
+        return [
+          {
+            slot: slot.slot,
+            discipline: slot.discipline,
+            label: slot.label,
+            match,
+            playersA: side(match.playersA, tie.teamA?.id),
+            playersB: side(match.playersB, tie.teamB?.id),
+          },
+        ];
       })
       .sort((a, b) => tie.order.indexOf(a.slot) - tie.order.indexOf(b.slot));
     return HttpResponse.json(matches);

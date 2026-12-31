@@ -1,6 +1,6 @@
 import { db } from './data';
 
-const STORAGE_KEY = 'fenuasmash.mock-db.v7';
+const STORAGE_KEY = 'fenuasmash.mock-db.v8';
 
 export function loadDb() {
   try {
