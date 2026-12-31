@@ -1,9 +1,18 @@
 import { useDraggable, useDroppable } from '@dnd-kit/core';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { CourtAssignment, Match } from '@/api/models';
+import type { CourtAssignment, Match, MatchSide, Tie } from '@/api/models';
+import { playerName } from '@/features/registrations/format';
+import { RelayLine } from '@/features/teams/components/RelayLine';
+import { TieScoreText } from '@/features/teams/components/TieScoreText';
 import { useNow } from '@/lib/use-now';
-import { courtTileState, minutesPlayed, warmupMinutesLeft, type TileState } from '../board';
+import {
+  courtTileState,
+  minutesPlayed,
+  warmupMinutesLeft,
+  type PlayerIndex,
+  type TileState,
+} from '../board';
 import type { MatchLabels } from '../labels';
 import { gamesText } from '../scoring';
 import { ON_COURT } from '../status';
@@ -25,7 +34,11 @@ export function CourtTile({
   pending,
   onTarget,
   onMenu,
+  tie = null,
+  players = null,
 }: {
+  tie?: Tie | null;
+  players?: PlayerIndex | null;
   assignment: CourtAssignment;
   labels: MatchLabels;
   warmupMinutes: number;
@@ -69,11 +82,18 @@ export function CourtTile({
     return t('matches.board.playedFor', { count: minutesPlayed(state.playedMs) });
   };
 
+  const lineupNames = (side: MatchSide) =>
+    match?.tieId && players
+      ? players.sidePlayers(match, side).map(playerName).join(' / ') || null
+      : null;
+  const sideName = (side: MatchSide) =>
+    match ? (lineupNames(side) ?? labels.side(match, side)?.name) : null;
+
   const label = [
     t('courts.label', { number: court.number }),
     stateText(),
-    match && labels.side(match, 'A')?.name,
-    match && labels.side(match, 'B')?.name,
+    sideName('A'),
+    sideName('B'),
   ]
     .filter(Boolean)
     .join(', ');
@@ -92,7 +112,28 @@ export function CourtTile({
         {match && (
           <>
             <MatchHeading match={match} labels={labels} />
-            <MatchSides match={match} labels={labels} />
+            {tie && (
+              <span className="text-xs">
+                <TieScoreText tie={tie} status={false} />
+              </span>
+            )}
+            {lineupNames('A') && lineupNames('B') ? (
+              <p className="text-sm">
+                {(['A', 'B'] as const).map((side, index) => (
+                  <span key={side}>
+                    {index === 1 && (
+                      <span className="text-sable-500 mx-1.5">{t('matches.versus')}</span>
+                    )}
+                    <span className={match.winner === side ? 'font-semibold' : ''}>
+                      {lineupNames(side)}
+                    </span>
+                  </span>
+                ))}
+              </p>
+            ) : (
+              <MatchSides match={match} labels={labels} />
+            )}
+            <RelayLine match={match} />
             {match.score && match.score.games.length > 0 && (
               <p className="font-display text-xl font-semibold tabular-nums">
                 {gamesText(match.score.games)}

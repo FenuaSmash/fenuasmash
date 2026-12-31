@@ -1,7 +1,9 @@
 import { useDraggable } from '@dnd-kit/core';
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { Match } from '@/api/models';
+import type { Match, Tie } from '@/api/models';
+import { TieScoreText } from '@/features/teams/components/TieScoreText';
+import { groupByTie } from '@/features/teams/results';
 import { playerName } from '@/features/registrations/format';
 import { formatTime } from '@/lib/dates';
 import { canCall, playerAlerts, type PlayerIndex } from '../board';
@@ -11,6 +13,7 @@ import { PlayerNames } from './PlayerNames';
 
 type RowProps = {
   match: Match;
+  tie?: Tie | null;
   labels: MatchLabels;
   players: PlayerIndex;
   courtOf: (matchId: string) => number | null;
@@ -22,6 +25,7 @@ type RowProps = {
 
 function MatchRow({
   match,
+  tie = null,
   labels,
   players,
   courtOf,
@@ -67,7 +71,13 @@ function MatchRow({
         <span className="text-sable-500 mx-1.5">{t('matches.versus')}</span>
         <PlayerNames match={match} side="B" labels={labels} players={players} courtOf={courtOf} />
         {match.status === 'SCHEDULED' && (
-          <span className="text-sable-500 block text-xs">{t('matches.board.notReady')}</span>
+          <span className="text-sable-500 block text-xs">
+            {tie && !tie.lineupsPublishedAt
+              ? t('matches.board.lineupsNotPublished')
+              : tie
+                ? t('matches.board.relayWaiting')
+                : t('matches.board.notReady')}
+          </span>
         )}
         {busyText && <span className="text-hibiscus-700 block text-xs">{busyText}</span>}
       </td>
@@ -117,10 +127,12 @@ function MatchRow({
 export function MatchesToPlay({
   matches,
   selectedId,
+  ties = [],
   ...rest
-}: Omit<RowProps, 'match' | 'selected'> & {
+}: Omit<RowProps, 'match' | 'selected' | 'tie'> & {
   matches: Match[];
   selectedId: string | null;
+  ties?: Tie[];
 }) {
   const { t } = useTranslation();
 
@@ -158,9 +170,31 @@ export function MatchesToPlay({
           </tr>
         </thead>
         <tbody>
-          {matches.map((match) => (
-            <MatchRow key={match.id} match={match} selected={selectedId === match.id} {...rest} />
-          ))}
+          {groupByTie(matches).map(({ tieId, matches: group }) => {
+            const tie = ties.find((candidate) => candidate.id === tieId) ?? null;
+            return [
+              tie && (
+                <tr key={`tie-${tie.id}`} className="bg-ocean-50 border-sable-200 border-t">
+                  <th
+                    scope="rowgroup"
+                    colSpan={6}
+                    className="px-3 py-2 text-left text-sm font-semibold"
+                  >
+                    <TieScoreText tie={tie} />
+                  </th>
+                </tr>
+              ),
+              ...group.map((match) => (
+                <MatchRow
+                  key={match.id}
+                  match={match}
+                  tie={tie}
+                  selected={selectedId === match.id}
+                  {...rest}
+                />
+              )),
+            ];
+          })}
         </tbody>
       </table>
     </div>

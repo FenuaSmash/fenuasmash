@@ -46,6 +46,13 @@ function useRefreshMatches(tournamentId: string) {
       qc.invalidateQueries({ queryKey: queryKeys.matches(tournamentId) }),
       qc.invalidateQueries({ queryKey: queryKeys.matchQueue(tournamentId) }),
       qc.invalidateQueries({ queryKey: queryKeys.courtAssignments(tournamentId) }),
+      qc.invalidateQueries({ queryKey: queryKeys.tournamentTies(tournamentId) }),
+      qc.invalidateQueries({ queryKey: ['ties'] }),
+      qc.invalidateQueries({
+        predicate: (query) =>
+          query.queryKey[0] === 'events' &&
+          (query.queryKey[2] === 'ties' || query.queryKey[3] === 'standings'),
+      }),
     ]);
 }
 

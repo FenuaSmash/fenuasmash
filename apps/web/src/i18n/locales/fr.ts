@@ -905,6 +905,8 @@ export const fr = {
     wonBy: 'Gagné par {{winner}} ({{outcome}})',
     board: {
       tile: 'T{{number}}',
+      lineupsNotPublished: 'Compositions non publiées',
+      relayWaiting: 'Attend la fin du relais précédent',
       warmupLeft_one: 'Échauffement : {{count}} min',
       warmupLeft_other: 'Échauffement : {{count}} min',
       dropHere: 'Glissez un match ici',
@@ -1011,6 +1013,7 @@ export const fr = {
     },
     entry: {
       title: 'Score : {{match}}',
+      belowRelayStart: 'Le score ne peut pas descendre sous le départ du relais ({{a}}–{{b}}).',
       game: 'Set',
       validate: 'Valider',
       confirm: 'Confirmer',
@@ -1318,6 +1321,7 @@ export const fr = {
     LINEUPS_PUBLISHED: 'Les compositions sont déjà publiées.',
     TIE_NOT_FOUND: 'Rencontre introuvable.',
     TIE_OVER: 'La rencontre est terminée.',
+    TIE_NOT_LEVEL: 'Cette rencontre n’est pas à égalité : son vainqueur est déjà connu.',
     INVALID_TIE_ORDER: 'Chaque match une fois, et les matchs commencés restent en tête.',
     TIE_ORDER_FIXED: 'En relais, l’ordre est celui de la composition.',
     COURTS_TAKEN: 'Un autre match est prévu sur ces terrains pendant la rencontre.',
@@ -1441,6 +1445,41 @@ export const fr = {
     opponentHidden: 'Visible quand l’organisation aura publié les deux compositions.',
   },
   teams: {
+    results: {
+      scoreLabel: 'Score de la rencontre : {{a}} à {{b}}',
+      forfeit: 'Forfait',
+      draw: 'Nul',
+      relayFrom: 'Reprise à {{a}}–{{b}}, objectif {{target}}',
+      relayTarget: 'Objectif {{target}}',
+      team: 'Équipe',
+      columns: {
+        played: 'Rencontres jouées',
+        playedShort: 'J',
+        won: 'Victoires',
+        wonShort: 'V',
+        drawn: 'Nuls',
+        drawnShort: 'N',
+        lost: 'Défaites',
+        lostShort: 'D',
+        tiePoints: 'Points de classement',
+        tiePointsShort: 'Pts',
+        matches: 'Matchs',
+        games: 'Sets',
+        points: 'Points',
+      },
+      standings: 'Classement des équipes',
+      standingsHint:
+        'Départage : confrontation directe, puis différence de matchs, de sets et de points.',
+      walkoverFor: 'Forfait, victoire de {{team}}',
+      levelHint:
+        'Égalité parfaite en matchs, sets et points : désignez le vainqueur selon le règlement.',
+      decideFor: 'Vainqueur : {{team}}',
+      forfeitConfirm: 'Déclarer {{team}} forfait ? {{winner}} gagne tous les matchs restants.',
+      forfeitAction: 'Déclarer un forfait',
+      forfeitOf: 'Forfait de {{team}}',
+      showMatches: 'Voir les matchs',
+      hideMatches: 'Masquer les matchs',
+    },
     lineup: {
       title: 'Compositions',
       pageHint:

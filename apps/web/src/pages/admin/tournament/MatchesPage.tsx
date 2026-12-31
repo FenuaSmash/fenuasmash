@@ -56,6 +56,8 @@ import { DEFAULT_WARMUP_MINUTES, LIVE_REFRESH_MS, ON_COURT } from '@/features/ma
 import { useMatchLabels } from '@/features/matches/use-match-labels';
 import { playerName } from '@/features/registrations/format';
 import { useTournamentRegistrations } from '@/features/registrations/api';
+import { useTournamentTies } from '@/features/teams/lineups-api';
+import { useTeamPlayers } from '@/features/teams/use-team-players';
 import { useTournament } from '@/features/tournaments/api';
 import { SCHEDULE_DEFAULTS } from '@/features/tournaments/schedule-settings';
 import { formatTime } from '@/lib/dates';
@@ -87,6 +89,11 @@ export function MatchesPage() {
   const assign = useAssignCourt(tournamentId);
   const changeStatus = useChangeMatchStatus(tournamentId);
   const createMatch = useCreateMatch(tournamentId);
+  const teamCompetition = tournament.data?.competitionType === 'TEAM';
+  const ties = useTournamentTies(tournamentId, teamCompetition);
+  const lineupPlayers = useTeamPlayers(tournamentId, teamCompetition);
+  const tieOf = (match: Match | null) =>
+    (match?.tieId && ties.data?.find((tie) => tie.id === match.tieId)) || null;
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -96,8 +103,8 @@ export function MatchesPage() {
   const rest = tournament.data?.minimumRestMinutes ?? SCHEDULE_DEFAULTS.minimumRestMinutes;
   const warmupMinutes = tournament.data?.warmupMinutes ?? DEFAULT_WARMUP_MINUTES;
   const players = useMemo(
-    () => buildPlayerIndex(registrations.data ?? [], matches.data ?? [], rest, now),
-    [registrations.data, matches.data, rest, now],
+    () => buildPlayerIndex(registrations.data ?? [], matches.data ?? [], rest, now, lineupPlayers),
+    [registrations.data, matches.data, rest, now, lineupPlayers],
   );
 
   useEffect(() => {
@@ -285,6 +292,8 @@ export function MatchesPage() {
                   pending={pending}
                   onTarget={() => selected && callOn(selected, assignment)}
                   onMenu={(match, event) => openMenu(match, 'court', event)}
+                  tie={tieOf(assignment.match)}
+                  players={players}
                 />
               ))}
             </ul>
@@ -326,10 +335,11 @@ export function MatchesPage() {
             pending={pending}
             onSelect={setSelected}
             onMenu={(match, event) => openMenu(match, 'toPlay', event)}
+            ties={ties.data}
           />
         </section>
 
-        {events.data && registrations.data && events.data.length > 0 && (
+        {!teamCompetition && events.data && registrations.data && events.data.length > 0 && (
           <CreateMatchForm
             events={events.data}
             registrations={registrations.data}

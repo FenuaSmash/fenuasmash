@@ -44,7 +44,7 @@ export function PlayerNames({
     return t('matches.board.ready');
   };
 
-  const entry = players.playersOf(side === 'A' ? match.sideA : match.sideB);
+  const entry = players.sidePlayers(match, side);
   if (entry.length === 0) return <span>{label.name}</span>;
   return (
     <span>

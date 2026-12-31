@@ -5,6 +5,8 @@ import { Button } from '@/components/ui/Button';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { Field } from '@/components/ui/Field';
 import { inputClass, secondaryButtonClass } from '@/components/ui/styles';
+import { RelayLine } from '@/features/teams/components/RelayLine';
+import { matchScoring, relayStartIssue } from '@/features/teams/results';
 import type { MatchLabels } from '../labels';
 import {
   confirmSuggestions,
@@ -51,7 +53,7 @@ const SIDES: { side: MatchSide; box: EntryBox }[] = [
 export function ScoreEntry({
   match,
   labels,
-  rules,
+  rules: baseRules,
   large = false,
   withReason = false,
   pending,
@@ -70,7 +72,11 @@ export function ScoreEntry({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const [rows, setRows] = useState(() => initialRows(match.score?.games ?? [], rules));
+  const rules = matchScoring(match, baseRules);
+  const relayStart = match.relayStart ?? null;
+  const [rows, setRows] = useState(() =>
+    initialRows(match.score?.games ?? (relayStart ? [relayStart] : []), rules),
+  );
   const [outcome, setOutcome] = useState<EntryOutcome>(
     match.outcome === 'RETIRED' ? 'RETIRED' : 'NORMAL',
   );
@@ -126,11 +132,13 @@ export function ScoreEntry({
     rules,
   );
 
+  const belowStart = Boolean(relayStart && games[0] && relayStartIssue(games[0], relayStart));
+
   const validate = (e: FormEvent) => {
     e.preventDefault();
     setRows(confirmSuggestions(rows));
     setValidated(true);
-    if (issues.some(Boolean) || 'issue' in checked) return;
+    if (issues.some(Boolean) || 'issue' in checked || belowStart) return;
     setRecap({ games, winner: checked.winner });
   };
 
@@ -196,6 +204,7 @@ export function ScoreEntry({
 
   return (
     <form onSubmit={validate} noValidate className="space-y-4">
+      <RelayLine match={match} className={large ? 'text-base' : ''} />
       <table className="w-full table-fixed">
         <thead>
           <tr>
@@ -339,6 +348,11 @@ export function ScoreEntry({
         </Field>
       )}
 
+      {validated && belowStart && relayStart && (
+        <p className="text-sm text-red-700">
+          {t('matches.entry.belowRelayStart', { a: relayStart.a, b: relayStart.b })}
+        </p>
+      )}
       {validated &&
         !issues.some(Boolean) &&
         'issue' in checked &&

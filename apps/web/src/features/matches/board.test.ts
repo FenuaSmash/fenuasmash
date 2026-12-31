@@ -118,6 +118,24 @@ describe('buildPlayerIndex', () => {
     );
   });
 
+  it('reads the players of a tie match from its line-ups, not from the team ids', () => {
+    const lineup = new Map(['eva', 'fay'].map((id) => [id, registration(id, id).player] as const));
+    const tieMatch = match({
+      id: 'tm',
+      tieId: 'tie',
+      tieSlot: 1,
+      sideA: 'teamA',
+      sideB: 'teamB',
+      playersA: ['eva'],
+      playersB: ['fay'],
+      status: 'IN_PROGRESS',
+    });
+    const index = buildPlayerIndex(registrations, [tieMatch], 20, NOW, lineup);
+    expect(index.sidePlayers(tieMatch, 'A').map((p) => p.id)).toEqual(['eva']);
+    expect(index.state('fay', 'next').kind).toBe('busy');
+    expect(index.state('ana', 'next')).toEqual({ kind: 'ready' });
+  });
+
   it('ignores a walkover and an old enough match', () => {
     const walkover = match({ id: 'w', status: 'WALKOVER', endedAt: minutesAgo(1) });
     const old = match({ id: 'o', sideA: 'rD', status: 'FINISHED', endedAt: minutesAgo(30) });

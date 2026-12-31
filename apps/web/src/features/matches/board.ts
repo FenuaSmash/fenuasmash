@@ -1,4 +1,4 @@
-import type { Court, Match, PlayerSummary, Registration } from '@/api/models';
+import type { Court, Match, MatchSide, PlayerSummary, Registration } from '@/api/models';
 import { bySchedule } from './order';
 import { ON_COURT } from './status';
 import { playStartedAt } from './times';
@@ -36,6 +36,7 @@ export type PlayerState =
 
 export type PlayerIndex = {
   playersOf: (registrationId: string | null) => PlayerSummary[];
+  sidePlayers: (match: Match, side: MatchSide) => PlayerSummary[];
   state: (playerId: string, matchId: string) => PlayerState;
 };
 
@@ -44,16 +45,27 @@ export function buildPlayerIndex(
   matches: Match[],
   minimumRestMinutes: number,
   now: number,
+  lineupPlayers: Map<string, PlayerSummary> = new Map(),
 ): PlayerIndex {
   const players = new Map(
     registrations.map((r) => [r.id, [r.player, ...(r.partner ? [r.partner] : [])]]),
   );
   const playersOf = (registrationId: string | null) =>
     registrationId === null ? [] : (players.get(registrationId) ?? []);
+  const sidePlayers = (match: Match, side: MatchSide) => {
+    if (match.tieId) {
+      const ids = (side === 'A' ? match.playersA : match.playersB) ?? [];
+      return ids.flatMap((id) => {
+        const player = lineupPlayers.get(id);
+        return player ? [player] : [];
+      });
+    }
+    return playersOf(side === 'A' ? match.sideA : match.sideB);
+  };
   const lastEnded = new Map<string, number>();
   const onCourt = new Map<string, string>();
   for (const match of matches) {
-    const ids = [...playersOf(match.sideA), ...playersOf(match.sideB)].map((p) => p.id);
+    const ids = [...sidePlayers(match, 'A'), ...sidePlayers(match, 'B')].map((p) => p.id);
     if (ON_COURT.includes(match.status)) ids.forEach((id) => onCourt.set(id, match.id));
     if (PLAYED.includes(match.status) && match.endedAt) {
       const ended = Date.parse(match.endedAt);
@@ -62,6 +74,7 @@ export function buildPlayerIndex(
   }
   return {
     playersOf,
+    sidePlayers,
     state: (playerId, matchId) => {
       const busy = onCourt.get(playerId);
       if (busy && busy !== matchId) return { kind: 'busy', matchId: busy };
@@ -77,7 +90,7 @@ export function buildPlayerIndex(
 export type PlayerAlert = { player: PlayerSummary; state: PlayerState };
 
 export function playerAlerts(match: Match, players: PlayerIndex) {
-  const all = [...players.playersOf(match.sideA), ...players.playersOf(match.sideB)].map(
+  const all = [...players.sidePlayers(match, 'A'), ...players.sidePlayers(match, 'B')].map(
     (player) => ({ player, state: players.state(player.id, match.id) }),
   );
   return {
