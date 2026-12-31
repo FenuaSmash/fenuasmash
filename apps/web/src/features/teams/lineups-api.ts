@@ -43,7 +43,9 @@ const refreshTies = (qc: QueryClient, tieId: string) =>
     qc.invalidateQueries({ predicate: (query) => query.queryKey[2] === 'ties' }),
     qc.invalidateQueries({ queryKey: ['ties', tieId] }),
     qc.invalidateQueries({
-      predicate: (query) => query.queryKey[0] === 'tournaments' && query.queryKey[2] === 'matches',
+      predicate: (query) =>
+        query.queryKey[0] === 'tournaments' &&
+        ['matches', 'schedule', 'match-queue'].includes(String(query.queryKey[2])),
     }),
   ]);
 
@@ -93,6 +95,11 @@ export const usePublishLineups = (tieId: string) =>
 export const useUpdateTie = (tieId: string) =>
   useTieMutation(tieId, (input: UpdateTieRequest) =>
     api<Tie>(`/ties/${tieId}`, { method: 'PATCH', body: JSON.stringify(input) }),
+  );
+
+export const useSetTieOrder = (tieId: string) =>
+  useTieMutation(tieId, (slots: number[]) =>
+    api<Tie>(`/ties/${tieId}/order`, { method: 'PUT', body: JSON.stringify({ slots }) }),
   );
 
 export function useTie(tieId: string) {

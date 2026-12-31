@@ -1097,6 +1097,26 @@ export const fr = {
     forgottenHint: 'Ces matchs ont été joués, mais leur terrain a déjà servi pour un autre match.',
   },
   schedule: {
+    tie: {
+      moveHint:
+        'Rencontre {{number}} ({{teamA}} – {{teamB}}) sélectionnée : cliquez sur une case pour la déplacer. Elle commencera à cette heure, sur ce terrain et les suivants.',
+      orderTitle: 'Ordre des matchs',
+      orderFixed: 'Ordre de la composition. Vous pouvez le changer.',
+      orderRest:
+        'Ordre proposé selon les repos des joueurs à la publication des compositions. Vous pouvez le changer.',
+      orderRelay: 'En relais, les matchs se jouent dans l’ordre de la composition, sur un terrain.',
+      courts: 'Terrains en même temps',
+      started: 'Commencé',
+      up: 'Monter {{slot}}',
+      down: 'Descendre {{slot}}',
+      restWarning: '{{slot}} : {{player}} n’a que {{minutes}} min de repos (minimum {{rest}} min).',
+      noWarning: 'Chaque joueur a au moins {{rest}} min de repos entre ses matchs.',
+      noPlayers:
+        'Les joueurs seront connus à la publication des compositions : l’ordre pourra alors être proposé selon leurs repos.',
+      save: 'Enregistrer l’ordre',
+      propose: 'Proposer selon les repos',
+      reset: 'Annuler les changements',
+    },
     title: 'Échéancier',
     hint: 'Ces réglages servent à calculer l’ordre et l’heure prévue des matchs.',
     minutes: 'min',
@@ -1298,6 +1318,9 @@ export const fr = {
     LINEUPS_PUBLISHED: 'Les compositions sont déjà publiées.',
     TIE_NOT_FOUND: 'Rencontre introuvable.',
     TIE_OVER: 'La rencontre est terminée.',
+    INVALID_TIE_ORDER: 'Chaque match une fois, et les matchs commencés restent en tête.',
+    TIE_ORDER_FIXED: 'En relais, l’ordre est celui de la composition.',
+    COURTS_TAKEN: 'Un autre match est prévu sur ces terrains pendant la rencontre.',
     TIE_STARTED: 'La rencontre a commencé.',
     TEAM_MEMBER_NOT_FOUND: 'Ce joueur n’est pas dans l’équipe.',
     TEAM_NAME_ALREADY_USED: 'Une équipe du tableau porte déjà ce nom.',

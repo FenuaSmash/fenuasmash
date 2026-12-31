@@ -38,3 +38,13 @@ export function gridCourts(matches: Match[], courts: Court[]) {
   const used = new Set(matches.map((m) => m.plannedCourtId));
   return courts.filter((c) => c.active || used.has(c.id)).sort((a, b) => a.number - b.number);
 }
+
+export function courtsFrom(courts: Court[], courtId: string, count: number) {
+  const active = courts.filter((c) => c.active).sort((a, b) => a.number - b.number);
+  const index = Math.max(
+    0,
+    active.findIndex((c) => c.id === courtId),
+  );
+  const from = Math.max(0, Math.min(index, active.length - count));
+  return active.slice(from, from + count).map((c) => c.id);
+}

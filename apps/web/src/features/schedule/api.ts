@@ -25,6 +25,8 @@ function useScheduleMutation<TInput>(
       await Promise.all([
         qc.invalidateQueries({ queryKey: queryKeys.matches(tournamentId) }),
         qc.invalidateQueries({ queryKey: queryKeys.matchQueue(tournamentId) }),
+        qc.invalidateQueries({ predicate: (query) => query.queryKey[2] === 'ties' }),
+        qc.invalidateQueries({ queryKey: ['ties'] }),
       ]);
     },
   });

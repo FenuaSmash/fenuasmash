@@ -1087,6 +1087,26 @@ export const en: Translation = {
       'These matches were played, but their court has since been used for another match.',
   },
   schedule: {
+    tie: {
+      moveHint:
+        'Tie {{number}} ({{teamA}} – {{teamB}}) selected: click a cell to move it. It will start at that time, on that court and the next ones.',
+      orderTitle: 'Match order',
+      orderFixed: 'The order of the composition. You can change it.',
+      orderRest:
+        'Order proposed from the rest times of the players when the line-ups are published. You can change it.',
+      orderRelay: 'In relay, the matches are played in the order of the composition, on one court.',
+      courts: 'Courts at the same time',
+      started: 'Started',
+      up: 'Move {{slot}} up',
+      down: 'Move {{slot}} down',
+      restWarning: '{{slot}}: {{player}} only gets {{minutes}} min of rest (minimum {{rest}} min).',
+      noWarning: 'Every player gets at least {{rest}} min of rest between matches.',
+      noPlayers:
+        'The players will be known when the line-ups are published: the order can then be proposed from their rest times.',
+      save: 'Save the order',
+      propose: 'Propose from rest times',
+      reset: 'Undo the changes',
+    },
     title: 'Schedule',
     hint: 'These settings are used to compute the order and the planned time of matches.',
     minutes: 'min',
@@ -1286,6 +1306,9 @@ export const en: Translation = {
     LINEUPS_PUBLISHED: 'The line-ups are already published.',
     TIE_NOT_FOUND: 'Tie not found.',
     TIE_OVER: 'The tie is over.',
+    INVALID_TIE_ORDER: 'Every match once, and the started matches stay first.',
+    TIE_ORDER_FIXED: 'In relay, the order is the order of the composition.',
+    COURTS_TAKEN: 'Another match is planned on these courts during the tie.',
     TIE_STARTED: 'The tie has started.',
     TEAM_MEMBER_NOT_FOUND: 'This player is not in the team.',
     TEAM_NAME_ALREADY_USED: 'A team of the event already has this name.',

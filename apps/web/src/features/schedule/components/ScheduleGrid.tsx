@@ -11,7 +11,7 @@ export function ScheduleGrid({
   courts,
   extraStart,
   labels,
-  selectedId,
+  selectedIds,
   flagged,
   pending,
   colors,
@@ -23,7 +23,7 @@ export function ScheduleGrid({
   courts: Court[];
   extraStart: string;
   labels: MatchLabels;
-  selectedId: string | null;
+  selectedIds: Set<string>;
   flagged: Set<string>;
   pending: boolean;
   colors: Map<string, EventColor>;
@@ -66,18 +66,18 @@ export function ScheduleGrid({
                       <ScheduleCell
                         match={match}
                         labels={labels}
-                        selected={match.id === selectedId}
+                        selected={selectedIds.has(match.id)}
                         flagged={flagged.has(match.id)}
                         disabled={pending}
                         color={colors.get(match.eventId)}
                         dimmed={focusedEventId !== null && focusedEventId !== match.eventId}
                         onClick={() =>
-                          selectedId && selectedId !== match.id
+                          selectedIds.size > 0 && !selectedIds.has(match.id)
                             ? onPlace(row.start, court.id)
                             : onSelect(match)
                         }
                       />
-                    ) : selectedId && court.active ? (
+                    ) : selectedIds.size > 0 && court.active ? (
                       <button
                         type="button"
                         disabled={pending}

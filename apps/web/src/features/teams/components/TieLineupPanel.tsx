@@ -4,10 +4,13 @@ import type { Team, TeamRules, Tie } from '@/api/models';
 import { Button } from '@/components/ui/Button';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { inputClass, secondaryButtonClass } from '@/components/ui/styles';
+import { useCourts } from '@/features/courts/api';
+import { useTournament } from '@/features/tournaments/api';
 import { formatDayTime, isoToTahitiInput, tahitiInputToIso } from '@/lib/dates';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { usePublishLineups, useUpdateTie } from '../lineups-api';
 import { TeamLineupCard } from './TeamLineupCard';
+import { TieOrderPanel } from './TieOrderPanel';
 
 export function TieLineupPanel({
   tie,
@@ -24,6 +27,8 @@ export function TieLineupPanel({
   const errorMessage = useErrorMessage();
   const update = useUpdateTie(tie.id);
   const publish = usePublishLineups(tie.id);
+  const tournament = useTournament(tie.tournamentId);
+  const courts = useCourts(tie.tournamentId);
   const [start, setStart] = useState(tie.startsAt ? isoToTahitiInput(tie.startsAt) : '');
   const teamA = teams.find((team) => team.id === tie.teamA?.id);
   const teamB = teams.find((team) => team.id === tie.teamB?.id);
@@ -94,6 +99,16 @@ export function TieLineupPanel({
         )}
       </div>
       {publish.isError && <ErrorMessage>{errorMessage(publish.error)}</ErrorMessage>}
+
+      {tournament.data && courts.data && (
+        <TieOrderPanel
+          key={`${tie.id}-${tie.order.join()}-${tie.lineupsPublishedAt ?? ''}`}
+          tie={tie}
+          rules={rules}
+          tournament={tournament.data}
+          courts={courts.data}
+        />
+      )}
 
       <div className="grid items-start gap-4 xl:grid-cols-2">
         {teamA && <TeamLineupCard key={teamA.id} tie={tie} team={teamA} rules={rules} now={now} />}

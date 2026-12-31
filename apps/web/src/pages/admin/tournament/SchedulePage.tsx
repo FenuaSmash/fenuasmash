@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { Match, ScheduleGenerateRequest } from '@/api/models';
+import type { Match, ScheduleGenerateRequest, Tie } from '@/api/models';
 import { Button } from '@/components/ui/Button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
@@ -22,8 +22,11 @@ import { EventOrderPanel } from '@/features/schedule/components/EventOrderPanel'
 import { ScheduleCell } from '@/features/schedule/components/ScheduleCell';
 import { ScheduleGrid } from '@/features/schedule/components/ScheduleGrid';
 import { ScheduleWarnings } from '@/features/schedule/components/ScheduleWarnings';
-import { buildGrid, gridCourts } from '@/features/schedule/grid';
+import { buildGrid, courtsFrom, gridCourts } from '@/features/schedule/grid';
 import { PLANNABLE } from '@/features/schedule/planner';
+import { useTeamRules } from '@/features/teams/api';
+import { TieOrderPanel } from '@/features/teams/components/TieOrderPanel';
+import { useTournamentTies, useUpdateTie } from '@/features/teams/lineups-api';
 import { useTournament } from '@/features/tournaments/api';
 import { SCHEDULE_DEFAULTS } from '@/features/tournaments/schedule-settings';
 import { formatDate, formatDateTime, formatTime } from '@/lib/dates';
@@ -40,6 +43,7 @@ export function SchedulePage() {
   const errorMessage = useErrorMessage();
   const { tournamentId = '' } = useParams();
   const [selected, setSelected] = useState<Match | null>(null);
+  const [selectedTieId, setSelectedTieId] = useState<string | null>(null);
   const [dayKey, setDayKey] = useState<string | null>(null);
   const [confirmRegenerate, setConfirmRegenerate] = useState<ScheduleGenerateRequest | null>(null);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
@@ -53,6 +57,11 @@ export function SchedulePage() {
   const generate = useGenerateSchedule(tournamentId);
   const move = useMoveInSchedule(tournamentId);
   const publish = usePublishSchedule(tournamentId);
+  const teamCompetition = tournament.data?.competitionType === 'TEAM';
+  const ties = useTournamentTies(tournamentId, teamCompetition);
+  const rules = useTeamRules(tournamentId, teamCompetition);
+  const selectedTie = (ties.data ?? []).find((tie) => tie.id === selectedTieId) ?? null;
+  const moveTie = useUpdateTie(selectedTie?.id ?? '');
 
   if (tournament.isPending || courts.isPending || matches.isPending || schedule.isPending) {
     return <p className="text-sable-600">{t('common.loading')}</p>;
@@ -74,16 +83,47 @@ export function SchedulePage() {
   const extraStart = lastRow
     ? new Date(Date.parse(lastRow.start) + average * 60_000).toISOString()
     : '';
-  const flagged = new Set(
-    schedule.data.warnings.flatMap((w) =>
+  const tieOf = (match: Match): Tie | null =>
+    (match.tieId && (ties.data ?? []).find((tie) => tie.id === match.tieId)) || null;
+  const flagged = new Set([
+    ...schedule.data.warnings.flatMap((w) =>
       w.code === 'REST_TOO_SHORT' || w.code === 'ORDER' ? [w.matchId] : [],
     ),
+    ...allMatches
+      .filter((m) => tieOf(m)?.orderWarnings.some((w) => w.slot === m.tieSlot))
+      .map((m) => m.id),
+  ]);
+  const selectedIds = new Set(
+    selectedTie
+      ? allMatches.filter((m) => m.tieId === selectedTie.id).map((m) => m.id)
+      : selected
+        ? [selected.id]
+        : [],
   );
   const colors = eventColors((events.data ?? []).map((e) => e.id));
-  const actionError = generate.error ?? move.error ?? publish.error;
-  const pending = generate.isPending || move.isPending || publish.isPending;
+  const actionError = generate.error ?? move.error ?? publish.error ?? moveTie.error;
+  const pending = generate.isPending || move.isPending || publish.isPending || moveTie.isPending;
+
+  const select = (match: Match) => {
+    const tie = teamCompetition ? tieOf(match) : null;
+    if (tie) {
+      setSelected(null);
+      setSelectedTieId(tie.id === selectedTieId ? null : tie.id);
+      return;
+    }
+    setSelectedTieId(null);
+    setSelected(match.id === selected?.id ? null : match);
+  };
 
   const place = (start: string, courtId: string) => {
+    if (selectedTie) {
+      const count = Math.max(1, selectedTie.plannedCourtIds.length);
+      moveTie.mutate({
+        startsAt: start,
+        plannedCourtIds: courtsFrom(courts.data ?? [], courtId, count),
+      });
+      return;
+    }
     if (!selected) return;
     move.mutate(
       { matchId: selected.id, plannedStartAt: start, courtId },
@@ -94,6 +134,7 @@ export function SchedulePage() {
   const runGenerate = (request?: ScheduleGenerateRequest) => {
     setConfirmRegenerate(null);
     setSelected(null);
+    setSelectedTieId(null);
     generate.mutate(request);
   };
 
@@ -182,12 +223,23 @@ export function SchedulePage() {
 
       <ScheduleWarnings warnings={schedule.data.warnings} matches={allMatches} labels={labels} />
 
-      {selected && (
+      {(selected || selectedTie) && (
         <div className="bg-lagon-50 border-lagon-200 flex flex-wrap items-center justify-between gap-2 rounded-md border px-4 py-2 text-sm">
-          <span>{t('schedule.moveHint', { number: selected.number ?? '?' })}</span>
+          <span>
+            {selectedTie
+              ? t('schedule.tie.moveHint', {
+                  number: selectedTie.number ?? '?',
+                  teamA: selectedTie.teamA?.name ?? '—',
+                  teamB: selectedTie.teamB?.name ?? '—',
+                })
+              : t('schedule.moveHint', { number: selected?.number ?? '?' })}
+          </span>
           <button
             type="button"
-            onClick={() => setSelected(null)}
+            onClick={() => {
+              setSelected(null);
+              setSelectedTieId(null);
+            }}
             className="text-lagon-700 hover:underline"
           >
             {t('common.cancel')}
@@ -206,16 +258,26 @@ export function SchedulePage() {
                 <ScheduleCell
                   match={match}
                   labels={labels}
-                  selected={match.id === selected?.id}
+                  selected={selectedIds.has(match.id)}
                   flagged={false}
                   disabled={pending}
                   color={colors.get(match.eventId)}
-                  onClick={() => setSelected(match.id === selected?.id ? null : match)}
+                  onClick={() => select(match)}
                 />
               </li>
             ))}
           </ul>
         </section>
+      )}
+
+      {selectedTie && rules.data && (
+        <TieOrderPanel
+          key={`${selectedTie.id}-${selectedTie.order.join()}`}
+          tie={selectedTie}
+          rules={rules.data}
+          tournament={tournament.data}
+          courts={courts.data}
+        />
       )}
 
       {status !== 'NOT_GENERATED' && schedule.data.events.length > 0 && (
@@ -257,12 +319,12 @@ export function SchedulePage() {
             courts={columns}
             extraStart={extraStart}
             labels={labels}
-            selectedId={selected?.id ?? null}
+            selectedIds={selectedIds}
             flagged={flagged}
             pending={pending}
             colors={colors}
             focusedEventId={focusedEventId}
-            onSelect={(match) => setSelected(match.id === selected?.id ? null : match)}
+            onSelect={select}
             onPlace={place}
           />
         </section>

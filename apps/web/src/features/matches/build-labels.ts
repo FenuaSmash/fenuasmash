@@ -1,5 +1,5 @@
 import type { TFunction } from 'i18next';
-import type { Court, Event, Match, MatchSide } from '@/api/models';
+import type { Court, Event, Match, MatchSide, Tie, TieSlot } from '@/api/models';
 import { knockoutStage, type MatchLabels } from './labels';
 
 export function buildMatchLabels(
@@ -10,14 +10,24 @@ export function buildMatchLabels(
     events,
     courts,
     matches,
+    ties = [],
+    slots = [],
   }: {
     entryNames: Map<string, string>;
     entryClubs?: Map<string, string>;
     events: Event[];
     courts: Court[];
     matches: Match[];
+    ties?: Tie[];
+    slots?: TieSlot[];
   },
 ): MatchLabels {
+  const tiesById = new Map(ties.map((tie) => [tie.id, tie]));
+  const teamNames = new Map(
+    ties
+      .flatMap((tie) => [tie.teamA, tie.teamB])
+      .flatMap((team) => (team ? [[team.id, team.name]] : [])) as [string, string][],
+  );
   const eventNames = new Map(events.map((e) => [e.id, e.name]));
   const courtNumbers = new Map(courts.map((c) => [c.id, c.number]));
   const numbers = new Map(matches.map((m) => [m.id, m.number ?? null]));
@@ -28,7 +38,8 @@ export function buildMatchLabels(
     }
   }
 
-  const entry = (id: string | null) => (id === null ? null : (entryNames.get(id) ?? '?'));
+  const entry = (id: string | null) =>
+    id === null ? null : (entryNames.get(id) ?? teamNames.get(id) ?? '?');
 
   const side = (match: Match, which: MatchSide) => {
     const id = which === 'A' ? match.sideA : match.sideB;
@@ -52,6 +63,11 @@ export function buildMatchLabels(
   };
 
   const round = (match: Match) => {
+    if (match.tieId) {
+      const tie = tiesById.get(match.tieId);
+      const slot = slots.find((s) => s.slot === match.tieSlot);
+      return `${t('teams.ties.number', { number: tie?.number ?? '?' })} · ${slot?.label ?? match.tieSlot ?? '?'}`;
+    }
     if (match.phase === 'THIRD_PLACE') return t('schedule.labels.thirdPlace');
     if (match.phase === 'POOL' && match.pool) {
       return t('schedule.labels.pool', { pool: match.pool, round: match.round ?? 1 });

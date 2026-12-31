@@ -5,6 +5,9 @@ import { useCourts } from '@/features/courts/api';
 import { registrationClubs } from '@/features/draw/bracket';
 import { useEvents } from '@/features/events/api';
 import { useTournamentRegistrations } from '@/features/registrations/api';
+import { useTeamRules } from '@/features/teams/api';
+import { useTournamentTies } from '@/features/teams/lineups-api';
+import { useTournament } from '@/features/tournaments/api';
 import { tournamentMatchesQuery } from './api';
 import { buildMatchLabels } from './build-labels';
 import { registrationLabel, type MatchLabels } from './labels';
@@ -15,6 +18,10 @@ export function useMatchLabels(tournamentId: string): MatchLabels {
   const registrations = useTournamentRegistrations(tournamentId);
   const courts = useCourts(tournamentId);
   const matches = useQuery(tournamentMatchesQuery(tournamentId));
+  const tournament = useTournament(tournamentId);
+  const team = tournament.data?.competitionType === 'TEAM';
+  const ties = useTournamentTies(tournamentId, team);
+  const rules = useTeamRules(tournamentId, team);
 
   return useMemo(
     () =>
@@ -24,7 +31,9 @@ export function useMatchLabels(tournamentId: string): MatchLabels {
         events: events.data ?? [],
         courts: courts.data ?? [],
         matches: matches.data ?? [],
+        ties: ties.data ?? [],
+        slots: rules.data?.slots ?? [],
       }),
-    [registrations.data, events.data, courts.data, matches.data, t],
+    [registrations.data, events.data, courts.data, matches.data, ties.data, rules.data, t],
   );
 }
