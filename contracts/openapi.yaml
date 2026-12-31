@@ -1807,7 +1807,10 @@ paths:
         a team plays one tie at a time and its players rest `minimumRestMinutes` between
         ties. The tie gets `startsAt`, `plannedCourtIds` and its `number` in schedule order;
         its matches get their `plannedStartAt` and `plannedCourtId` from `Tie.order` and are
-        numbered the same way.
+        numbered the same way. Within a tie, each match in order goes to the court of the tie
+        that is free first, once its players are off court, and never starts before the
+        previous match in the order. Before the line-ups are published the players are not
+        known, so the matches follow one another on the courts of the tie.
 
         `events` (optional) sets the event order, shifts and start times, and is kept for the
         next computations: the first event gets the courts first; `startAt` replaces the event
@@ -2310,7 +2313,11 @@ paths:
       x-roles: [ADMIN, ORGANIZER]
       x-status: planned
       summary: Move a tie to another time, or change how many courts it uses at the same time
-      description: The line-up deadline moves with `startsAt`.
+      description: |
+        The line-up deadline moves with `startsAt`. With `startsAt` or `plannedCourtIds`, the
+        matches of the tie are planned again from the start on these courts, in `Tie.order`
+        (see `generateSchedule`). The courts must be active and no other match may be planned
+        on them during the tie (`COURTS_TAKEN`).
       requestBody:
         required: true
         content:
@@ -2326,7 +2333,7 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409':
           $ref: '#/components/responses/Conflict'
-          # TIE_STARTED (startsAt only)
+          # TIE_STARTED (startsAt or plannedCourtIds), COURTS_TAKEN, COURT_INACTIVE
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     delete:
@@ -2974,6 +2981,7 @@ components:
         - TIE_NOT_LEVEL
         - INVALID_TIE_ORDER
         - TIE_ORDER_FIXED
+        - COURTS_TAKEN
         - LINEUP_HIDDEN
         - INVALID_LINEUP
         - DUPLICATE_SLOT
@@ -5166,6 +5174,16 @@ components:
       properties:
         startsAt: { type: string, format: date-time }
         maxCourts: { type: [integer, 'null'], minimum: 1, maximum: 20, x-status: planned }
+        plannedCourtIds:
+          type: array
+          x-status: planned
+          description: |
+            Planned. The courts of the tie, the first one for the first match; at most as many
+            as the tie may use at the same time (one in relay)
+          minItems: 1
+          maxItems: 20
+          uniqueItems: true
+          items: { type: string, format: uuid }
 
     TieWinnerRequest:
       type: object
