@@ -1,4 +1,4 @@
-import i18n, { type ParseKeys } from 'i18next';
+import i18n from 'i18next';
 import LanguageDetector from 'i18next-browser-languagedetector';
 import { initReactI18next } from 'react-i18next';
 import { en } from './locales/en';
@@ -7,9 +7,7 @@ import { fr } from './locales/fr';
 export const supportedLanguages = ['fr', 'en'] as const;
 export type Language = (typeof supportedLanguages)[number];
 
-export type TranslationKey = ParseKeys;
-
-export const key = (k: TranslationKey) => k;
+export { key, type TranslationKey } from './keys';
 
 export const resources = {
   fr: { translation: fr },
