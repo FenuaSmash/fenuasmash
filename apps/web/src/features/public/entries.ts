@@ -1,3 +1,4 @@
+import { bySchedule } from '@/features/matches/order';
 import type { Match, PublicEntry, Tournament } from '@/api/models';
 
 export const entryName = (entry: PublicEntry) =>
@@ -28,14 +29,14 @@ export function isPubliclyVisible(tournament: Tournament, now = Date.now()) {
   return tournament.publicVisibility !== 'AT_START' || now >= Date.parse(tournament.startsAt);
 }
 
-export function matchesOfEntry(matches: Match[], registrationId: string) {
+export function matchesOfEntry(
+  matches: Match[],
+  registrationId: string,
+  courtNumber?: (courtId: string | null) => number | null,
+) {
   return matches
     .filter((m) => m.sideA === registrationId || m.sideB === registrationId)
-    .sort(
-      (a, b) =>
-        (a.plannedStartAt ?? '￿').localeCompare(b.plannedStartAt ?? '￿') ||
-        (a.number ?? 0) - (b.number ?? 0),
-    );
+    .sort(bySchedule(courtNumber));
 }
 
 export function callTime(matches: Match[], leadMinutes: number) {

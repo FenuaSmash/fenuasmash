@@ -46,7 +46,7 @@ export function PlayerSearch({
       )}
 
       {results.slice(0, MAX_RESULTS).map((entry) => {
-        const own = matchesOfEntry(matches, entry.registrationId);
+        const own = matchesOfEntry(matches, entry.registrationId, labels.court);
         const call = callTime(own, leadMinutes);
         return (
           <article

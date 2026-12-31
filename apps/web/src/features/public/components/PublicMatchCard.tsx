@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import type { Match } from '@/api/models';
 import type { MatchLabels } from '@/features/matches/labels';
+import { durationMinutes } from '@/features/matches/times';
 import { formatDayTime, formatTime } from '@/lib/dates';
 import { ScoreLine } from './ScoreLine';
 
@@ -78,7 +79,11 @@ export function PublicMatchCard({
       {side('A')}
       {side('B')}
       {match.status === 'FINISHED' && match.endedAt && (
-        <p className="text-sable-500 text-xs">{formatDayTime(match.endedAt)}</p>
+        <p className="text-sable-500 text-xs">
+          {formatDayTime(match.endedAt)}
+          {durationMinutes(match) !== null &&
+            ` · ${t('matches.duration', { count: durationMinutes(match) ?? 0 })}`}
+        </p>
       )}
     </article>
   );

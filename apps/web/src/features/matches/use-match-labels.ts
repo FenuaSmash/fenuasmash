@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import { useCourts } from '@/features/courts/api';
+import { registrationClubs } from '@/features/draw/bracket';
 import { useEvents } from '@/features/events/api';
 import { useTournamentRegistrations } from '@/features/registrations/api';
 import { tournamentMatchesQuery } from './api';
@@ -19,6 +20,7 @@ export function useMatchLabels(tournamentId: string): MatchLabels {
     () =>
       buildMatchLabels(t, {
         entryNames: new Map((registrations.data ?? []).map((r) => [r.id, registrationLabel(r)])),
+        entryClubs: new Map((registrations.data ?? []).map((r) => [r.id, registrationClubs(r)])),
         events: events.data ?? [],
         courts: courts.data ?? [],
         matches: matches.data ?? [],

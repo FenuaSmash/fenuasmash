@@ -3,6 +3,7 @@ import { playerName } from '@/features/registrations/format';
 
 export type MatchLabels = {
   entry: (registrationId: string | null) => string | null;
+  club: (registrationId: string | null) => string | null;
   side: (match: Match, side: MatchSide) => { name: string; known: boolean } | null;
   event: (eventId: string) => string;
   court: (courtId: string | null) => number | null;

@@ -1,40 +1,40 @@
-import { useState } from 'react';
+import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Event, Match, MatchStatus, ScoringRules } from '@/api/models';
 import { inputClass } from '@/components/ui/styles';
 import type { MatchLabels } from '../labels';
+import { menuActions, type MatchAction } from '../match-menu';
+import { bySchedule } from '../order';
 import { MATCH_STATUSES } from '../status';
-import { MatchActions } from './MatchActions';
 import { MatchHeading, MatchSides } from './MatchSides';
 import { MatchStatusBadge } from './MatchStatusBadge';
+import { durationMinutes } from '../times';
 import { ScoreCorrectionPanel } from './ScoreCorrectionPanel';
-import type { ResultInput } from './ResultForm';
-
-const LIST_ACTION_STATUSES: MatchStatus[] = ['SCHEDULED', 'FINISHED'];
 
 export function MatchList({
   matches,
   events,
   labels,
   rules,
-  pending,
-  onStatus,
+  correcting,
+  onCorrecting,
+  onMenu,
 }: {
   matches: Match[];
   events: Event[];
   labels: MatchLabels;
   rules: ScoringRules;
-  pending: boolean;
-  onStatus: (match: Match, status: MatchStatus, result?: ResultInput) => void;
+  correcting: string | null;
+  onCorrecting: (matchId: string | null) => void;
+  onMenu: (match: Match, actions: MatchAction[], event: MouseEvent<HTMLElement>) => void;
 }) {
   const { t } = useTranslation();
   const [eventId, setEventId] = useState('');
   const [status, setStatus] = useState<MatchStatus | ''>('');
-  const [correcting, setCorrecting] = useState<string | null>(null);
 
-  const shown = matches.filter(
-    (m) => (!eventId || m.eventId === eventId) && (!status || m.status === status),
-  );
+  const shown = matches
+    .filter((m) => (!eventId || m.eventId === eventId) && (!status || m.status === status))
+    .sort(bySchedule(labels.court));
 
   const result = (match: Match) => {
     if (!match.winner) return null;
@@ -92,9 +92,15 @@ export function MatchList({
         <ul className="divide-sable-200 divide-y rounded-lg bg-white shadow-sm">
           {shown.map((match) => {
             const court = labels.court(match.courtId);
+            const actions = menuActions(match, 'list');
             return (
               <li
                 key={match.id}
+                onContextMenu={(e) => {
+                  if (actions.length === 0) return;
+                  e.preventDefault();
+                  onMenu(match, actions, e);
+                }}
                 className="flex flex-wrap items-start justify-between gap-3 px-4 py-3"
               >
                 <div className="min-w-0 flex-1">
@@ -109,32 +115,30 @@ export function MatchList({
                   <MatchHeading match={match} labels={labels} />
                   <MatchSides match={match} labels={labels} />
                   {result(match) && <p className="text-sable-700 text-xs">{result(match)}</p>}
-                </div>
-                <div className="flex flex-col items-end gap-1">
-                  {LIST_ACTION_STATUSES.includes(match.status) && (
-                    <MatchActions
-                      match={match}
-                      labels={labels}
-                      pending={pending}
-                      onStatus={(next, input) => onStatus(match, next, input)}
-                    />
-                  )}
-                  {match.status === 'FINISHED' && correcting !== match.id && (
-                    <button
-                      type="button"
-                      onClick={() => setCorrecting(match.id)}
-                      className="text-lagon-700 text-sm hover:underline"
-                    >
-                      {t('matches.correction.action')}
-                    </button>
+                  {durationMinutes(match) !== null && (
+                    <p className="text-sable-600 text-xs">
+                      {t('matches.durationLabel', { count: durationMinutes(match) ?? 0 })}
+                    </p>
                   )}
                 </div>
+                {actions.length > 0 && (
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    onClick={(e) => onMenu(match, actions, e)}
+                    aria-label={t('matches.board.moreActions')}
+                    title={t('matches.board.moreActions')}
+                    className="text-sable-600 hover:bg-sable-100 min-h-10 min-w-10 rounded-md px-2"
+                  >
+                    …
+                  </button>
+                )}
                 {correcting === match.id && (
                   <ScoreCorrectionPanel
                     match={match}
                     labels={labels}
                     rules={rules}
-                    onClose={() => setCorrecting(null)}
+                    onClose={() => onCorrecting(null)}
                   />
                 )}
               </li>

@@ -1,12 +1,12 @@
 import { useParams, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { Match } from '@/api/models';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { inputClass } from '@/components/ui/styles';
 import { hasPublishedDraw } from '@/features/draw/bracket';
 import { DrawProgress } from '@/features/draw/components/DrawProgress';
 import { useEvents } from '@/features/events/api';
 import { useCourtAssignments } from '@/features/matches/api';
+import { bySchedule } from '@/features/matches/order';
 import { usePublicEntries, useLiveMatches, usePublicLabels } from '@/features/public/api';
 import { PlayerSearch } from '@/features/public/components/PlayerSearch';
 import { PublicMatchCard } from '@/features/public/components/PublicMatchCard';
@@ -21,10 +21,6 @@ type Tab = (typeof TABS)[number];
 const UPCOMING = ['SCHEDULED', 'READY', 'CALLED', 'WARMUP'];
 const DONE = ['FINISHED', 'WALKOVER'];
 const MAX_LIST = 40;
-
-const byPlan = (a: Match, b: Match) =>
-  (a.plannedStartAt ?? '￿').localeCompare(b.plannedStartAt ?? '￿') ||
-  (a.number ?? 0) - (b.number ?? 0);
 
 export function LivePage() {
   const { t } = useTranslation();
@@ -47,7 +43,9 @@ export function LivePage() {
   const visible = isPubliclyVisible(tournament.data);
   const all = matches.data ?? [];
   const filtered = all.filter((m) => !eventId || m.eventId === eventId);
-  const upcoming = filtered.filter((m) => UPCOMING.includes(m.status)).sort(byPlan);
+  const upcoming = filtered
+    .filter((m) => UPCOMING.includes(m.status))
+    .sort(bySchedule(labels.court));
   const results = filtered
     .filter((m) => DONE.includes(m.status))
     .sort((a, b) => (b.endedAt ?? '').localeCompare(a.endedAt ?? ''));

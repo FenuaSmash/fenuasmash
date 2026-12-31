@@ -4,8 +4,10 @@ import {
   buildPlayerIndex,
   canCall,
   courtTileState,
+  lastUnscored,
   matchesToPlay,
-  playsElsewhere,
+  playerAlerts,
+  waitingForScore,
   warmupMinutesLeft,
 } from './board';
 
@@ -45,16 +47,30 @@ describe('courtTileState', () => {
     expect(courtTileState(court(false), null, 3, NOW)).toEqual({ kind: 'disabled' });
   });
 
-  it('counts the warm-up from the call', () => {
+  it('counts the warm-up from the call, whatever the status', () => {
     const called = match({ status: 'CALLED', calledAt: minutesAgo(1) });
     expect(courtTileState(court(), called, 3, NOW)).toEqual({
       kind: 'warmup',
       remainingMs: 120_000,
     });
-    const late = match({ status: 'WARMUP', calledAt: minutesAgo(5) });
-    expect(courtTileState(court(), late, 3, NOW)).toEqual({
-      kind: 'warmup',
-      remainingMs: -120_000,
+    const started = match({ status: 'IN_PROGRESS', calledAt: minutesAgo(2) });
+    expect(courtTileState(court(), started, 3, NOW).kind).toBe('warmup');
+  });
+
+  it('turns to playing once the warm-up time is over, even if nobody started the match', () => {
+    const late = match({ status: 'CALLED', calledAt: minutesAgo(5) });
+    expect(courtTileState(court(), late, 3, NOW)).toEqual({ kind: 'playing', playedMs: 120_000 });
+  });
+
+  it('counts the time played from the start sent by the tablet', () => {
+    const started = match({
+      status: 'IN_PROGRESS',
+      calledAt: minutesAgo(10),
+      startedAt: minutesAgo(8),
+    });
+    expect(courtTileState(court(), started, 3, NOW)).toEqual({
+      kind: 'playing',
+      playedMs: 480_000,
     });
   });
 
@@ -65,19 +81,12 @@ describe('courtTileState', () => {
       remainingMs: 180_000,
     });
   });
-
-  it('shows a match in progress', () => {
-    expect(courtTileState(court(), match({ status: 'IN_PROGRESS' }), 3, NOW)).toEqual({
-      kind: 'playing',
-    });
-  });
 });
 
 describe('warmupMinutesLeft', () => {
-  it('rounds up what is left and down what is over', () => {
+  it('rounds up what is left', () => {
     expect(warmupMinutesLeft(61_000)).toBe(2);
-    expect(warmupMinutesLeft(0)).toBe(0);
-    expect(warmupMinutesLeft(-61_000)).toBe(-1);
+    expect(warmupMinutesLeft(1_000)).toBe(1);
   });
 });
 
@@ -131,15 +140,64 @@ describe('buildPlayerIndex', () => {
   });
 });
 
-describe('playsElsewhere', () => {
+describe('playerAlerts and canCall', () => {
   const registrations = [registration('rA', 'ana'), registration('rB', 'bea')];
 
-  it('tells a player on another court from one on the target court', () => {
+  it('refuses a match with a player on a court, and only warns for a resting one', () => {
     const live = match({ id: 'live', sideB: 'rX', status: 'IN_PROGRESS', courtId: 'c2' });
     const next = match({ id: 'next' });
-    const index = buildPlayerIndex(registrations, [live, next], 20, NOW);
-    expect(playsElsewhere(next, 'c1', index, [live, next])).toBe(true);
-    expect(playsElsewhere(next, 'c2', index, [live, next])).toBe(false);
+    const busy = buildPlayerIndex(registrations, [live, next], 20, NOW);
+    expect(playerAlerts(next, busy).busy.map((p) => p.player.id)).toEqual(['ana']);
+    expect(canCall(next, busy)).toBe(false);
+
+    const done = match({
+      id: 'done',
+      sideA: 'rB',
+      sideB: 'rX',
+      status: 'FINISHED',
+      endedAt: minutesAgo(5),
+    });
+    const resting = buildPlayerIndex(registrations, [done, next], 20, NOW);
+    expect(playerAlerts(next, resting).resting.map((p) => p.player.id)).toEqual(['bea']);
+    expect(canCall(next, resting)).toBe(true);
+  });
+});
+
+describe('lastUnscored', () => {
+  const on = (overrides: Partial<Match>) => match({ courtId: 'c1', ...overrides });
+
+  it('prefers the match played with its score to enter, then the match on the court', () => {
+    const awaiting = on({ id: 'aw', status: 'AWAITING_SCORE', endedAt: minutesAgo(10) });
+    const current = on({ id: 'cur', status: 'CALLED' });
+    expect(lastUnscored('c1', [current, awaiting])?.id).toBe('aw');
+    expect(lastUnscored('c1', [current])?.id).toBe('cur');
+    expect(lastUnscored('c2', [current, awaiting])).toBeNull();
+  });
+
+  it('falls back on the latest finished match without its games, never a walkover', () => {
+    const old = on({ id: 'old', status: 'FINISHED', endedAt: minutesAgo(50) });
+    const recent = on({ id: 'recent', status: 'FINISHED', endedAt: minutesAgo(5) });
+    const scored = on({
+      id: 'scored',
+      status: 'FINISHED',
+      endedAt: minutesAgo(1),
+      score: {
+        games: [
+          { a: 21, b: 3 },
+          { a: 21, b: 4 },
+        ],
+        winner: 'A',
+      },
+    });
+    const walkover = on({
+      id: 'wo',
+      status: 'WALKOVER',
+      outcome: 'WALKOVER',
+      endedAt: minutesAgo(1),
+    });
+    expect(lastUnscored('c1', [old, recent, scored, walkover])?.id).toBe('recent');
+    expect(waitingForScore(scored)).toBe(false);
+    expect(waitingForScore(walkover)).toBe(false);
   });
 });
 

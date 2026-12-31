@@ -18,7 +18,7 @@ export type NextAction =
 
 export type StepPage = {
   path: string;
-  label: 'settings' | 'events' | 'distribution' | 'draws' | 'matches' | 'tablets';
+  label: 'settings' | 'events' | 'distribution' | 'draws' | 'matches' | 'scores' | 'tablets';
 };
 
 export const STEPS: { id: StepId; pages: StepPage[] }[] = [
@@ -42,6 +42,7 @@ export const STEPS: { id: StepId; pages: StepPage[] }[] = [
     id: 'matchday',
     pages: [
       { path: 'matches', label: 'matches' },
+      { path: 'scores', label: 'scores' },
       { path: 'tablets', label: 'tablets' },
     ],
   },
@@ -52,7 +53,7 @@ export const STEP_PATHS: Record<StepId, string[]> = {
   registrations: ['registrations'],
   draws: ['distribution', 'draws'],
   schedule: ['schedule'],
-  matchday: ['matches', 'tablets'],
+  matchday: ['matches', 'scores', 'tablets'],
 };
 
 export const SOON_STEPS: StepId[] = [];

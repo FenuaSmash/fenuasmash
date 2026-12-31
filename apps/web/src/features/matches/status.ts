@@ -15,8 +15,8 @@ export const MATCH_STATUSES: MatchStatus[] = [
 export const TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
   SCHEDULED: ['READY', 'CANCELLED', 'WALKOVER'],
   READY: ['SCHEDULED', 'CALLED', 'CANCELLED', 'WALKOVER'],
-  CALLED: ['READY', 'WARMUP', 'AWAITING_SCORE', 'CANCELLED', 'WALKOVER'],
-  WARMUP: ['CALLED', 'IN_PROGRESS', 'AWAITING_SCORE', 'CANCELLED', 'WALKOVER'],
+  CALLED: ['READY', 'WARMUP', 'FINISHED', 'AWAITING_SCORE', 'CANCELLED', 'WALKOVER'],
+  WARMUP: ['CALLED', 'IN_PROGRESS', 'FINISHED', 'AWAITING_SCORE', 'CANCELLED', 'WALKOVER'],
   IN_PROGRESS: ['FINISHED', 'AWAITING_SCORE'],
   AWAITING_SCORE: ['FINISHED'],
   FINISHED: ['IN_PROGRESS'],
@@ -27,6 +27,8 @@ export const TRANSITIONS: Record<MatchStatus, MatchStatus[]> = {
 export const ON_COURT: MatchStatus[] = ['CALLED', 'WARMUP', 'IN_PROGRESS'];
 export const NEEDS_BOTH_SIDES = (status: MatchStatus) =>
   status !== 'SCHEDULED' && status !== 'CANCELLED';
+
+export const NEEDS_GAMES: MatchStatus[] = ['CALLED', 'WARMUP', 'AWAITING_SCORE'];
 
 export const canMove = (from: MatchStatus, to: MatchStatus) => TRANSITIONS[from].includes(to);
 

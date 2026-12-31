@@ -1,5 +1,7 @@
 import type { Court, Match, PlayerSummary, Registration } from '@/api/models';
+import { bySchedule } from './order';
 import { ON_COURT } from './status';
+import { playStartedAt } from './times';
 
 const MINUTE = 60_000;
 const PLAYED = ['AWAITING_SCORE', 'FINISHED'];
@@ -8,7 +10,7 @@ export type TileState =
   | { kind: 'disabled' }
   | { kind: 'free' }
   | { kind: 'warmup'; remainingMs: number }
-  | { kind: 'playing' };
+  | { kind: 'playing'; playedMs: number };
 
 export function courtTileState(
   court: Court,
@@ -17,14 +19,17 @@ export function courtTileState(
   now: number,
 ): TileState {
   if (!match) return court.active ? { kind: 'free' } : { kind: 'disabled' };
-  if (match.status === 'IN_PROGRESS') return { kind: 'playing' };
-  const calledAt = Date.parse(match.calledAt ?? match.updatedAt);
+  const calledAt = Date.parse(match.calledAt ?? match.startedAt ?? match.updatedAt);
   const warmup = warmupMinutes * MINUTE;
-  return { kind: 'warmup', remainingMs: Math.min(warmup, calledAt + warmup - now) };
+  const onCourtMs = Math.max(0, now - calledAt);
+  if (onCourtMs < warmup) return { kind: 'warmup', remainingMs: warmup - onCourtMs };
+  const start = playStartedAt(match, warmupMinutes) ?? calledAt + warmup;
+  return { kind: 'playing', playedMs: Math.max(0, now - start) };
 }
 
 export const warmupMinutesLeft = (remainingMs: number) =>
-  remainingMs >= 0 ? Math.ceil(remainingMs / MINUTE) : -Math.floor(-remainingMs / MINUTE);
+  Math.max(1, Math.ceil(remainingMs / MINUTE));
+export const minutesPlayed = (playedMs: number) => Math.floor(playedMs / MINUTE);
 
 export type PlayerState =
   { kind: 'ready' } | { kind: 'resting'; until: string } | { kind: 'busy'; matchId: string };
@@ -69,34 +74,50 @@ export function buildPlayerIndex(
   };
 }
 
-export const playsElsewhere = (
-  match: Match,
-  courtId: string,
-  players: PlayerIndex,
-  matches: Match[],
-) =>
-  [...players.playersOf(match.sideA), ...players.playersOf(match.sideB)].some((player) => {
-    const state = players.state(player.id, match.id);
-    return (
-      state.kind === 'busy' && matches.find((m) => m.id === state.matchId)?.courtId !== courtId
-    );
-  });
+export type PlayerAlert = { player: PlayerSummary; state: PlayerState };
+
+export function playerAlerts(match: Match, players: PlayerIndex) {
+  const all = [...players.playersOf(match.sideA), ...players.playersOf(match.sideB)].map(
+    (player) => ({ player, state: players.state(player.id, match.id) }),
+  );
+  return {
+    busy: all.filter((p) => p.state.kind === 'busy'),
+    resting: all.filter((p) => p.state.kind === 'resting'),
+  };
+}
 
 const TO_PLAY = ['SCHEDULED', 'READY'];
 
-export const matchesToPlay = (matches: Match[]) =>
-  matches
-    .filter((m) => TO_PLAY.includes(m.status))
-    .sort(
-      (a, b) =>
-        (a.plannedStartAt ?? '\uffff').localeCompare(b.plannedStartAt ?? '\uffff') ||
-        (a.number ?? Number.MAX_SAFE_INTEGER) - (b.number ?? Number.MAX_SAFE_INTEGER),
-    );
+export const matchesToPlay = (
+  matches: Match[],
+  courtNumber?: (courtId: string | null) => number | null,
+) => matches.filter((m) => TO_PLAY.includes(m.status)).sort(bySchedule(courtNumber));
 
-export const canCall = (match: Match) =>
-  match.status === 'READY' && match.sideA !== null && match.sideB !== null;
+export const canCall = (match: Match, players?: PlayerIndex) =>
+  match.status === 'READY' &&
+  match.sideA !== null &&
+  match.sideB !== null &&
+  (!players || playerAlerts(match, players).busy.length === 0);
 
 export const awaitingScore = (matches: Match[]) =>
   matches
     .filter((m) => m.status === 'AWAITING_SCORE')
     .sort((a, b) => (a.endedAt ?? '').localeCompare(b.endedAt ?? ''));
+
+const unscoredFinish = (match: Match) =>
+  match.status === 'FINISHED' && match.outcome !== 'WALKOVER' && !match.score?.games.length;
+
+const latestEnded = (a: Match, b: Match) => (b.endedAt ?? '').localeCompare(a.endedAt ?? '');
+
+export function lastUnscored(courtId: string, matches: Match[]): Match | null {
+  const here = matches.filter((m) => m.courtId === courtId);
+  return (
+    here.filter((m) => m.status === 'AWAITING_SCORE').sort(latestEnded)[0] ??
+    here.find((m) => ON_COURT.includes(m.status)) ??
+    here.filter(unscoredFinish).sort(latestEnded)[0] ??
+    null
+  );
+}
+
+export const waitingForScore = (match: Match) =>
+  match.status === 'AWAITING_SCORE' || unscoredFinish(match);

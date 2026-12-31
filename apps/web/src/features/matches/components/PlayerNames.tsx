@@ -8,7 +8,7 @@ import type { MatchLabels } from '../labels';
 const STATE_CLASSES: Record<PlayerState['kind'], string> = {
   ready: 'text-lagon-700',
   resting: 'text-hibiscus-700',
-  busy: 'text-sable-900',
+  busy: 'text-hibiscus-700',
 };
 
 export function PlayerNames({

@@ -1,10 +1,12 @@
 import { useDraggable } from '@dnd-kit/core';
+import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Match } from '@/api/models';
+import { playerName } from '@/features/registrations/format';
 import { formatTime } from '@/lib/dates';
-import { canCall, type PlayerIndex } from '../board';
+import { canCall, playerAlerts, type PlayerIndex } from '../board';
 import type { MatchLabels } from '../labels';
-import { OfficialsForm, OfficialsText } from './OfficialsForm';
+import { OfficialsText } from './OfficialsForm';
 import { PlayerNames } from './PlayerNames';
 
 type RowProps = {
@@ -13,14 +15,9 @@ type RowProps = {
   players: PlayerIndex;
   courtOf: (matchId: string) => number | null;
   selected: boolean;
-  editing: boolean;
   pending: boolean;
   onSelect: (match: Match | null) => void;
-  onEdit: (match: Match | null) => void;
-  onOfficials: (
-    match: Match,
-    officials: { umpire: string | null; serviceJudge: string | null },
-  ) => void;
+  onMenu: (match: Match, event: MouseEvent<HTMLElement>) => void;
 };
 
 function MatchRow({
@@ -29,14 +26,13 @@ function MatchRow({
   players,
   courtOf,
   selected,
-  editing,
   pending,
   onSelect,
-  onEdit,
-  onOfficials,
+  onMenu,
 }: RowProps) {
   const { t } = useTranslation();
-  const callable = canCall(match);
+  const callable = canCall(match, players);
+  const { busy } = playerAlerts(match, players);
   const { setNodeRef, listeners, isDragging } = useDraggable({
     id: match.id,
     data: { match },
@@ -44,92 +40,87 @@ function MatchRow({
   });
   const round = labels.round(match);
 
+  const busyText = busy
+    .map(({ player, state }) => {
+      const court = state.kind === 'busy' ? courtOf(state.matchId) : null;
+      return court === null
+        ? t('matches.board.busyElsewhere', { name: playerName(player) })
+        : t('matches.board.busyOn', { name: playerName(player), number: court });
+    })
+    .join(' · ');
+
   return (
-    <>
-      <tr
-        ref={setNodeRef}
-        {...listeners}
-        onContextMenu={(e) => {
-          e.preventDefault();
-          onEdit(match);
-        }}
-        className={`border-sable-200 border-t align-top ${
-          selected ? 'bg-lagon-50' : 'hover:bg-sable-50'
-        } ${callable ? 'cursor-grab' : ''} ${isDragging ? 'opacity-40' : ''}`}
-      >
-        <td className="text-sable-800 px-3 py-2 font-medium tabular-nums">{match.number ?? '–'}</td>
-        <td className="px-3 py-2">
-          <PlayerNames match={match} side="A" labels={labels} players={players} courtOf={courtOf} />
-          <span className="text-sable-500 mx-1.5">{t('matches.versus')}</span>
-          <PlayerNames match={match} side="B" labels={labels} players={players} courtOf={courtOf} />
-          {match.status === 'SCHEDULED' && (
-            <span className="text-sable-500 block text-xs">{t('matches.board.notReady')}</span>
-          )}
-        </td>
-        <td className="text-sable-700 px-3 py-2">
-          {labels.event(match.eventId)}
-          {round && <span className="text-sable-500 block text-xs">{round}</span>}
-        </td>
-        <td className="text-sable-700 px-3 py-2 tabular-nums">
-          {match.plannedStartAt ? formatTime(match.plannedStartAt) : '–'}
-        </td>
-        <td className="px-3 py-2">
-          <OfficialsText match={match} />
-        </td>
-        <td className="px-3 py-2">
-          <div className="flex items-center justify-end gap-2">
+    <tr
+      ref={setNodeRef}
+      {...(callable ? listeners : {})}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onMenu(match, e);
+      }}
+      className={`border-sable-200 border-t align-top ${
+        selected ? 'bg-lagon-50' : 'hover:bg-sable-50'
+      } ${callable ? 'cursor-grab touch-manipulation' : ''} ${isDragging ? 'opacity-40' : ''}`}
+    >
+      <td className="text-sable-800 px-3 py-3 font-medium tabular-nums">{match.number ?? '–'}</td>
+      <td className="px-3 py-3">
+        <PlayerNames match={match} side="A" labels={labels} players={players} courtOf={courtOf} />
+        <span className="text-sable-500 mx-1.5">{t('matches.versus')}</span>
+        <PlayerNames match={match} side="B" labels={labels} players={players} courtOf={courtOf} />
+        {match.status === 'SCHEDULED' && (
+          <span className="text-sable-500 block text-xs">{t('matches.board.notReady')}</span>
+        )}
+        {busyText && <span className="text-hibiscus-700 block text-xs">{busyText}</span>}
+      </td>
+      <td className="text-sable-700 px-3 py-3">
+        {labels.event(match.eventId)}
+        {round && <span className="text-sable-500 block text-xs">{round}</span>}
+      </td>
+      <td className="text-sable-700 px-3 py-3 tabular-nums">
+        {match.plannedStartAt ? formatTime(match.plannedStartAt) : '–'}
+      </td>
+      <td className="px-3 py-3">
+        <OfficialsText match={match} />
+      </td>
+      <td className="px-3 py-2">
+        <div className="flex items-center justify-end gap-2">
+          {callable && (
             <button
               type="button"
-              onClick={() => onEdit(editing ? null : match)}
-              aria-label={t('matches.board.editOfficials')}
-              title={t('matches.board.editOfficials')}
-              className="text-sable-600 hover:bg-sable-100 rounded px-2 py-0.5"
+              disabled={pending}
+              aria-pressed={selected}
+              onClick={() => onSelect(selected ? null : match)}
+              className={`min-h-10 rounded-md px-3 py-1 text-sm font-medium disabled:opacity-50 ${
+                selected
+                  ? 'bg-lagon-700 text-white'
+                  : 'border-lagon-300 text-lagon-800 hover:bg-lagon-50 border'
+              }`}
             >
-              …
+              {selected ? t('matches.board.selected') : t('matches.board.select')}
             </button>
-            {callable && (
-              <button
-                type="button"
-                disabled={pending}
-                aria-pressed={selected}
-                onClick={() => onSelect(selected ? null : match)}
-                className={`rounded-md px-3 py-1 text-sm font-medium disabled:opacity-50 ${
-                  selected
-                    ? 'bg-lagon-700 text-white'
-                    : 'border-lagon-300 text-lagon-800 hover:bg-lagon-50 border'
-                }`}
-              >
-                {selected ? t('matches.board.selected') : t('matches.board.select')}
-              </button>
-            )}
-          </div>
-        </td>
-      </tr>
-      {editing && (
-        <tr>
-          <td colSpan={6} className="px-3 pb-3">
-            <OfficialsForm
-              match={match}
-              pending={pending}
-              onCancel={() => onEdit(null)}
-              onSubmit={(officials) => onOfficials(match, officials)}
-            />
-          </td>
-        </tr>
-      )}
-    </>
+          )}
+          <button
+            type="button"
+            aria-haspopup="menu"
+            onClick={(e) => onMenu(match, e)}
+            aria-label={t('matches.board.moreActions')}
+            title={t('matches.board.moreActions')}
+            className="text-sable-600 hover:bg-sable-100 min-h-10 min-w-10 rounded-md px-2"
+          >
+            …
+          </button>
+        </div>
+      </td>
+    </tr>
   );
 }
 
 export function MatchesToPlay({
   matches,
   selectedId,
-  editingId,
   ...rest
-}: Omit<RowProps, 'match' | 'selected' | 'editing'> & {
+}: Omit<RowProps, 'match' | 'selected'> & {
   matches: Match[];
   selectedId: string | null;
-  editingId: string | null;
 }) {
   const { t } = useTranslation();
 
@@ -168,13 +159,7 @@ export function MatchesToPlay({
         </thead>
         <tbody>
           {matches.map((match) => (
-            <MatchRow
-              key={match.id}
-              match={match}
-              selected={selectedId === match.id}
-              editing={editingId === match.id}
-              {...rest}
-            />
+            <MatchRow key={match.id} match={match} selected={selectedId === match.id} {...rest} />
           ))}
         </tbody>
       </table>

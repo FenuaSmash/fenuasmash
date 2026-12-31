@@ -136,3 +136,25 @@ export function useUpdateOfficials(tournamentId: string) {
     onError: (error) => (isConflict(error) ? refresh() : undefined),
   });
 }
+
+export function useEnterScore(tournamentId: string) {
+  const changeStatus = useChangeMatchStatus(tournamentId);
+  const correct = useCorrectScore(tournamentId);
+  const submit = (
+    match: Match,
+    { games, outcome, winner }: Pick<CorrectScoreRequest, 'games' | 'outcome' | 'winner'>,
+    onSuccess: () => void,
+  ) =>
+    match.status === 'FINISHED'
+      ? correct.mutate({ match, games, outcome, winner, reason: null }, { onSuccess })
+      : changeStatus.mutate({ match, status: 'FINISHED', games, outcome, winner }, { onSuccess });
+  return {
+    submit,
+    isPending: changeStatus.isPending || correct.isPending,
+    error: changeStatus.error ?? correct.error,
+    reset: () => {
+      changeStatus.reset();
+      correct.reset();
+    },
+  };
+}

@@ -23,6 +23,7 @@ import { TabletsPage } from '@/pages/admin/tournament/TabletsPage';
 import { SchedulePage } from '@/pages/admin/tournament/SchedulePage';
 import { DistributionPage } from '@/pages/admin/tournament/DistributionPage';
 import { MatchesPage } from '@/pages/admin/tournament/MatchesPage';
+import { ScoresPage } from '@/pages/admin/tournament/ScoresPage';
 import { PlayersPage } from '@/pages/admin/players/PlayersPage';
 import { CreatePlayerPage } from '@/pages/admin/players/CreatePlayerPage';
 import { EditPlayerPage } from '@/pages/admin/players/EditPlayerPage';
@@ -57,6 +58,7 @@ export const router = createBrowserRouter([
               { path: 'draws', element: <DrawsPage /> },
               { path: 'schedule', element: <SchedulePage /> },
               { path: 'matches', element: <MatchesPage /> },
+              { path: 'scores', element: <ScoresPage /> },
               { path: 'tablets', element: <TabletsPage /> },
             ],
           },

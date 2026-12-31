@@ -1,17 +1,19 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type MouseEvent } from 'react';
 import { useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import {
   DndContext,
   DragOverlay,
   MouseSensor,
+  pointerWithin,
   TouchSensor,
   useSensor,
   useSensors,
   type Announcements,
   type DragEndEvent,
 } from '@dnd-kit/core';
-import type { Court, CourtAssignment, Match, MatchStatus } from '@/api/models';
+import { snapCenterToCursor } from '@dnd-kit/modifiers';
+import type { Court, CourtAssignment, Match } from '@/api/models';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useEvents } from '@/features/events/api';
@@ -21,31 +23,47 @@ import {
   useCourtAssignments,
   useCreateMatch,
   useTournamentMatches,
-  useUpdateOfficials,
 } from '@/features/matches/api';
 import {
   awaitingScore,
   buildPlayerIndex,
+  canCall,
   matchesToPlay,
-  playsElsewhere,
+  playerAlerts,
+  type PlayerAlert,
 } from '@/features/matches/board';
 import { AwaitingScores } from '@/features/matches/components/AwaitingScores';
 import { CourtTile } from '@/features/matches/components/CourtTile';
 import { CreateMatchForm } from '@/features/matches/components/CreateMatchForm';
+import {
+  MatchActionDialog,
+  type PendingAction,
+} from '@/features/matches/components/MatchActionDialog';
 import { MatchesToPlay } from '@/features/matches/components/MatchesToPlay';
 import { MatchList } from '@/features/matches/components/MatchList';
+import { MatchMenu } from '@/features/matches/components/MatchMenu';
 import { MatchSides } from '@/features/matches/components/MatchSides';
-import type { ResultInput } from '@/features/matches/components/ResultForm';
+import {
+  anchorOf,
+  CONFIRMED_ACTIONS,
+  menuActions,
+  type MatchAction,
+  type MenuAnchor,
+  type MenuPlace,
+} from '@/features/matches/match-menu';
 import { DEFAULT_SCORING } from '@/features/matches/scoring';
-import { DEFAULT_WARMUP_MINUTES, LIVE_REFRESH_MS } from '@/features/matches/status';
+import { DEFAULT_WARMUP_MINUTES, LIVE_REFRESH_MS, ON_COURT } from '@/features/matches/status';
 import { useMatchLabels } from '@/features/matches/use-match-labels';
+import { playerName } from '@/features/registrations/format';
 import { useTournamentRegistrations } from '@/features/registrations/api';
 import { useTournament } from '@/features/tournaments/api';
 import { SCHEDULE_DEFAULTS } from '@/features/tournaments/schedule-settings';
+import { formatTime } from '@/lib/dates';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { useNow } from '@/lib/use-now';
 
-type Replacement = { match: Match; court: Court; current: Match };
+type CallRequest = { match: Match; court: Court; current: Match | null; resting: PlayerAlert[] };
+type OpenMenu = { match: Match; actions: MatchAction[]; anchor: MenuAnchor };
 
 export function MatchesPage() {
   const { t } = useTranslation();
@@ -54,9 +72,11 @@ export function MatchesPage() {
   const now = useNow(15_000);
   const [selected, setSelected] = useState<Match | null>(null);
   const [dragged, setDragged] = useState<Match | null>(null);
-  const [replacement, setReplacement] = useState<Replacement | null>(null);
-  const [editing, setEditing] = useState<string | null>(null);
-  const [blocked, setBlocked] = useState(false);
+  const [call, setCall] = useState<CallRequest | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
+  const [action, setAction] = useState<PendingAction | null>(null);
+  const [correcting, setCorrecting] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const labels = useMatchLabels(tournamentId);
   const tournament = useTournament(tournamentId);
@@ -67,11 +87,10 @@ export function MatchesPage() {
   const assign = useAssignCourt(tournamentId);
   const changeStatus = useChangeMatchStatus(tournamentId);
   const createMatch = useCreateMatch(tournamentId);
-  const updateOfficials = useUpdateOfficials(tournamentId);
 
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
   );
 
   const rest = tournament.data?.minimumRestMinutes ?? SCHEDULE_DEFAULTS.minimumRestMinutes;
@@ -88,57 +107,73 @@ export function MatchesPage() {
     return () => window.removeEventListener('keydown', clear);
   }, [selected]);
 
-  const pending = assign.isPending || changeStatus.isPending || updateOfficials.isPending;
-  const actionError = assign.error ?? changeStatus.error ?? updateOfficials.error;
+  const closeMenu = useCallback(() => setMenu(null), []);
+  const pending = assign.isPending || changeStatus.isPending;
+  const actionError = assign.error ?? changeStatus.error;
 
   const resetErrors = () => {
-    setBlocked(false);
     assign.reset();
     changeStatus.reset();
-    updateOfficials.reset();
   };
 
   const callOn = (match: Match, { court, match: current }: CourtAssignment) => {
     setSelected(null);
+    setNotice(null);
     if (!court.active || current?.id === match.id) return;
-    resetErrors();
-    if (playsElsewhere(match, court.id, players, matches.data ?? [])) {
-      setBlocked(true);
+    if (ON_COURT.includes(match.status)) {
+      resetErrors();
+      if (current !== null) setNotice(t('matches.board.moveToFreeCourt'));
+      else assign.mutate({ match, courtId: court.id });
       return;
     }
-    if (current === null) {
+    const alerts = playerAlerts(match, players);
+    if (alerts.busy.length > 0) return;
+    if (current !== null && match.status !== 'READY') return;
+    resetErrors();
+    if (current === null && alerts.resting.length === 0) {
       assign.mutate({ match, courtId: court.id });
-    } else if (match.status === 'READY') {
-      setReplacement({ match, court, current });
+      return;
     }
+    setCall({ match, court, current, resting: alerts.resting });
   };
 
-  const confirmReplacement = () => {
-    if (!replacement) return;
-    const { match, court, current } = replacement;
-    changeStatus
-      .mutateAsync({ match: current, status: 'AWAITING_SCORE', winner: null, outcome: null })
+  const confirmCall = () => {
+    if (!call) return;
+    const { match, court, current } = call;
+    const free = current
+      ? changeStatus.mutateAsync({
+          match: current,
+          status: 'AWAITING_SCORE',
+          winner: null,
+          outcome: null,
+        })
+      : Promise.resolve();
+    free
       .then(() => assign.mutateAsync({ match, courtId: court.id }))
       .catch(() => undefined)
-      .finally(() => setReplacement(null));
+      .finally(() => setCall(null));
   };
 
-  const setStatus = (match: Match, status: MatchStatus, result?: ResultInput) => {
-    resetErrors();
-    changeStatus.mutate({
+  const openMenu = (match: Match, place: MenuPlace, event: MouseEvent<HTMLElement>) =>
+    setMenu({
       match,
-      status,
-      winner: result?.winner ?? null,
-      outcome: result?.outcome ?? null,
+      actions: menuActions(match, place, { callable: canCall(match, players) }),
+      anchor: anchorOf(event),
     });
-  };
 
-  const saveOfficials = (
-    match: Match,
-    officials: { umpire: string | null; serviceJudge: string | null },
-  ) => {
+  const pick = (match: Match, picked: MatchAction) => {
     resetErrors();
-    updateOfficials.mutate({ match, ...officials }, { onSuccess: () => setEditing(null) });
+    if (picked === 'pick' || picked === 'move') setSelected(match);
+    else if (picked === 'correct') setCorrecting(match.id);
+    else if (picked === 'ready') {
+      changeStatus.mutate({ match, status: 'READY', winner: null, outcome: null });
+    } else if (
+      picked === 'enterScore' ||
+      picked === 'officials' ||
+      CONFIRMED_ACTIONS.includes(picked)
+    ) {
+      setAction({ match, action: picked });
+    }
   };
 
   const number = (match: Match) =>
@@ -149,20 +184,23 @@ export function MatchesPage() {
   const courtNumber = (id: string | number | undefined) =>
     assignments.data?.find((a) => a.court.id === id)?.court.number ?? '';
 
+  const draggedMatch = (data: { current?: Record<string, unknown> } | null | undefined) =>
+    data?.current?.match as Match;
+
   const announcements: Announcements = {
     onDragStart: ({ active }) =>
-      t('matches.board.dnd.start', { match: number(active.data.current?.match as Match) }),
+      t('matches.board.dnd.start', { match: number(draggedMatch(active.data)) }),
     onDragOver: ({ active, over }) =>
       over
         ? t('matches.board.dnd.over', {
-            match: number(active.data.current?.match as Match),
+            match: number(draggedMatch(active.data)),
             court: courtNumber(over.id),
           })
         : undefined,
     onDragEnd: ({ active, over }) =>
       over
         ? t('matches.board.dnd.end', {
-            match: number(active.data.current?.match as Match),
+            match: number(draggedMatch(active.data)),
             court: courtNumber(over.id),
           })
         : t('matches.board.dnd.cancel'),
@@ -182,7 +220,7 @@ export function MatchesPage() {
   if (assignments.isError) return <ErrorMessage>{errorMessage(assignments.error)}</ErrorMessage>;
   if (matches.isError) return <ErrorMessage>{errorMessage(matches.error)}</ErrorMessage>;
 
-  const toPlay = matchesToPlay(matches.data);
+  const toPlay = matchesToPlay(matches.data, labels.court);
   const toScore = awaitingScore(matches.data);
   const rules = tournament.data?.scoring ?? DEFAULT_SCORING;
   const courtOf = (matchId: string) =>
@@ -191,8 +229,12 @@ export function MatchesPage() {
   return (
     <DndContext
       sensors={sensors}
+      collisionDetection={pointerWithin}
       accessibility={{ announcements }}
-      onDragStart={({ active }) => setDragged((active.data.current?.match as Match) ?? null)}
+      onDragStart={({ active }) => {
+        setMenu(null);
+        setDragged(draggedMatch(active.data) ?? null);
+      }}
       onDragCancel={() => setDragged(null)}
       onDragEnd={onDragEnd}
     >
@@ -208,7 +250,7 @@ export function MatchesPage() {
         </div>
 
         {actionError && <ErrorMessage>{errorMessage(actionError)}</ErrorMessage>}
-        {blocked && <ErrorMessage>{t('apiErrors.SIDE_ON_ANOTHER_COURT')}</ErrorMessage>}
+        {notice && <ErrorMessage>{notice}</ErrorMessage>}
 
         <div aria-live="polite">
           {selected && (
@@ -241,12 +283,8 @@ export function MatchesPage() {
                   warmupMinutes={warmupMinutes}
                   selected={selected}
                   pending={pending}
-                  editing={assignment.match !== null && editing === assignment.match.id}
                   onTarget={() => selected && callOn(selected, assignment)}
-                  onStatus={setStatus}
-                  onMove={setSelected}
-                  onEdit={(match) => setEditing(match?.id ?? null)}
-                  onOfficials={saveOfficials}
+                  onMenu={(match, event) => openMenu(match, 'court', event)}
                 />
               ))}
             </ul>
@@ -261,13 +299,7 @@ export function MatchesPage() {
             <AwaitingScores
               matches={toScore}
               labels={labels}
-              rules={rules}
-              pending={changeStatus.isPending}
-              error={null}
-              onSubmit={(match, result, done) => {
-                resetErrors();
-                changeStatus.mutate({ match, status: 'FINISHED', ...result }, { onSuccess: done });
-              }}
+              onEnter={(match) => setAction({ match, action: 'enterScore' })}
             />
           </section>
         )}
@@ -291,11 +323,9 @@ export function MatchesPage() {
             players={players}
             courtOf={courtOf}
             selectedId={selected?.id ?? null}
-            editingId={editing}
             pending={pending}
             onSelect={setSelected}
-            onEdit={(match) => setEditing(match?.id ?? null)}
-            onOfficials={saveOfficials}
+            onMenu={(match, event) => openMenu(match, 'toPlay', event)}
           />
         </section>
 
@@ -314,37 +344,71 @@ export function MatchesPage() {
           events={events.data ?? []}
           labels={labels}
           rules={rules}
-          pending={pending}
-          onStatus={setStatus}
+          correcting={correcting}
+          onCorrecting={setCorrecting}
+          onMenu={(match, actions, event) => setMenu({ match, actions, anchor: anchorOf(event) })}
         />
       </div>
 
-      <DragOverlay dropAnimation={null}>
+      <DragOverlay dropAnimation={null} modifiers={[snapCenterToCursor]}>
         {dragged && (
-          <div className="border-lagon-400 w-72 cursor-grabbing rounded-lg border-2 bg-white px-3 py-2 shadow-xl">
+          <div className="border-lagon-400 pointer-events-none w-64 cursor-grabbing rounded-lg border-2 bg-white px-3 py-2 shadow-xl">
             <p className="text-sable-800 text-xs font-medium">{number(dragged)}</p>
             <MatchSides match={dragged} labels={labels} />
           </div>
         )}
       </DragOverlay>
 
+      {menu && (
+        <MatchMenu
+          title={number(menu.match)}
+          anchor={menu.anchor}
+          actions={menu.actions}
+          onClose={closeMenu}
+          onPick={(picked) => pick(menu.match, picked)}
+        />
+      )}
+
+      <MatchActionDialog
+        pending={action}
+        labels={labels}
+        rules={rules}
+        onClose={() => setAction(null)}
+      />
+
       <ConfirmDialog
-        open={replacement !== null}
-        title={t('matches.board.occupied.title', {
-          court: replacement?.court.number ?? '',
-        })}
-        confirmLabel={t('matches.board.occupied.confirm')}
+        open={call !== null}
+        title={
+          call?.current
+            ? t('matches.board.occupied.title', { court: call.court.number })
+            : t('matches.board.resting.title')
+        }
+        confirmLabel={
+          call?.current ? t('matches.board.occupied.confirm') : t('matches.board.resting.confirm')
+        }
         pending={pending}
-        onConfirm={confirmReplacement}
-        onCancel={() => setReplacement(null)}
+        onConfirm={confirmCall}
+        onCancel={() => setCall(null)}
       >
-        {replacement && (
+        {call?.current && (
           <p>
             {t('matches.board.occupied.text', {
-              current: number(replacement.current),
-              next: number(replacement.match),
+              current: number(call.current),
+              next: number(call.match),
             })}
           </p>
+        )}
+        {call && call.resting.length > 0 && (
+          <ul className="text-hibiscus-800 list-disc space-y-1 pl-5">
+            {call.resting.map(({ player, state }) => (
+              <li key={player.id}>
+                {t('matches.board.resting.player', {
+                  name: playerName(player),
+                  time: state.kind === 'resting' ? formatTime(state.until) : '',
+                })}
+              </li>
+            ))}
+          </ul>
         )}
       </ConfirmDialog>
     </DndContext>

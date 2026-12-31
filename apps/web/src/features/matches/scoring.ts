@@ -27,23 +27,6 @@ export function gamesWon(score: MatchScore, rules: ScoringRules) {
   return { a, b };
 }
 
-export function addPoint(score: MatchScore, side: MatchSide, rules: ScoringRules): MatchScore {
-  if (score.winner) return score;
-  const games = score.games.length ? score.games.map((g) => ({ ...g })) : [{ a: 0, b: 0 }];
-  let current = games[games.length - 1];
-  if (gameWinner(current.a, current.b, rules)) {
-    current = { a: 0, b: 0 };
-    games.push(current);
-  }
-  if (side === 'A') current.a += 1;
-  else current.b += 1;
-  const next = { games, winner: null as MatchSide | null };
-  const won = gamesWon(next, rules);
-  if (won.a >= rules.gamesToWin) next.winner = 'A';
-  if (won.b >= rules.gamesToWin) next.winner = 'B';
-  return next;
-}
-
 export const MAX_CORRECTION_GAMES = 9;
 
 export function isFinishedGame(a: number, b: number, rules: ScoringRules) {

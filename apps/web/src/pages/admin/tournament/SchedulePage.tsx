@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { Match } from '@/api/models';
+import type { Match, ScheduleGenerateRequest } from '@/api/models';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { secondaryButtonClass } from '@/components/ui/styles';
 import { useCourts } from '@/features/courts/api';
@@ -40,7 +41,7 @@ export function SchedulePage() {
   const { tournamentId = '' } = useParams();
   const [selected, setSelected] = useState<Match | null>(null);
   const [dayKey, setDayKey] = useState<string | null>(null);
-  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
+  const [confirmRegenerate, setConfirmRegenerate] = useState<ScheduleGenerateRequest | null>(null);
   const [focusedEventId, setFocusedEventId] = useState<string | null>(null);
   const events = useEvents(tournamentId);
 
@@ -90,10 +91,10 @@ export function SchedulePage() {
     );
   };
 
-  const runGenerate = () => {
-    setConfirmRegenerate(false);
+  const runGenerate = (request?: ScheduleGenerateRequest) => {
+    setConfirmRegenerate(null);
     setSelected(null);
-    generate.mutate();
+    generate.mutate(request);
   };
 
   const settingsPath = `/admin/tournaments/${tournamentId}/settings`;
@@ -139,46 +140,28 @@ export function SchedulePage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {confirmRegenerate ? (
-            <>
-              <span className="text-sm">{t('schedule.regenerateConfirm')}</span>
-              <button
-                type="button"
-                onClick={() => setConfirmRegenerate(false)}
-                className="text-sable-600 text-sm hover:underline"
-              >
-                {t('common.cancel')}
-              </button>
-              <Button type="button" disabled={pending} onClick={runGenerate}>
-                {t('schedule.regenerate')}
-              </Button>
-            </>
+          {status === 'NOT_GENERATED' ? (
+            <Button
+              type="button"
+              disabled={pending || plannable.length === 0}
+              onClick={() => runGenerate()}
+            >
+              {generate.isPending ? t('schedule.generating') : t('schedule.generate')}
+            </Button>
           ) : (
-            <>
-              {status === 'NOT_GENERATED' ? (
-                <Button
-                  type="button"
-                  disabled={pending || plannable.length === 0}
-                  onClick={runGenerate}
-                >
-                  {generate.isPending ? t('schedule.generating') : t('schedule.generate')}
-                </Button>
-              ) : (
-                <button
-                  type="button"
-                  disabled={pending || plannable.length === 0}
-                  onClick={() => setConfirmRegenerate(true)}
-                  className={secondaryButtonClass}
-                >
-                  {t('schedule.regenerate')}
-                </button>
-              )}
-              {status === 'DRAFT' && (
-                <Button type="button" disabled={pending} onClick={() => publish.mutate()}>
-                  {t('schedule.publish')}
-                </Button>
-              )}
-            </>
+            <button
+              type="button"
+              disabled={pending || plannable.length === 0}
+              onClick={() => setConfirmRegenerate({})}
+              className={secondaryButtonClass}
+            >
+              {t('schedule.regenerate')}
+            </button>
+          )}
+          {status === 'DRAFT' && (
+            <Button type="button" disabled={pending} onClick={() => publish.mutate()}>
+              {t('schedule.publish')}
+            </Button>
           )}
         </div>
       </section>
@@ -245,10 +228,7 @@ export function SchedulePage() {
           focusedId={focusedEventId}
           pending={pending}
           onFocus={setFocusedEventId}
-          onApply={(settings) => {
-            setSelected(null);
-            generate.mutate({ events: settings });
-          }}
+          onApply={(settings) => setConfirmRegenerate({ events: settings })}
         />
       )}
 
@@ -287,6 +267,21 @@ export function SchedulePage() {
           />
         </section>
       )}
+
+      <ConfirmDialog
+        open={confirmRegenerate !== null}
+        title={t('schedule.regenerateTitle')}
+        confirmLabel={t('schedule.regenerate')}
+        pending={pending}
+        onCancel={() => setConfirmRegenerate(null)}
+        onConfirm={() => runGenerate(confirmRegenerate ?? undefined)}
+      >
+        <p>
+          {status === 'PUBLISHED'
+            ? t('schedule.regenerateConfirmPublished')
+            : t('schedule.regenerateConfirm')}
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

@@ -6,10 +6,17 @@ export function buildMatchLabels(
   t: TFunction,
   {
     entryNames,
+    entryClubs = new Map(),
     events,
     courts,
     matches,
-  }: { entryNames: Map<string, string>; events: Event[]; courts: Court[]; matches: Match[] },
+  }: {
+    entryNames: Map<string, string>;
+    entryClubs?: Map<string, string>;
+    events: Event[];
+    courts: Court[];
+    matches: Match[];
+  },
 ): MatchLabels {
   const eventNames = new Map(events.map((e) => [e.id, e.name]));
   const courtNumbers = new Map(courts.map((c) => [c.id, c.number]));
@@ -61,6 +68,7 @@ export function buildMatchLabels(
 
   return {
     entry,
+    club: (id) => (id === null ? null : entryClubs.get(id) || null),
     side,
     event: (id) => eventNames.get(id) ?? '?',
     court: (id) => (id === null ? null : (courtNumbers.get(id) ?? null)),

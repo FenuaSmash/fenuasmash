@@ -5,8 +5,8 @@ import { ErrorMessage } from '@/components/ui/ErrorMessage';
 import { useErrorMessage } from '@/lib/use-error-message';
 import { useCorrectScore, useScoreCorrections } from '../api';
 import type { MatchLabels } from '../labels';
-import { ScoreCorrectionForm } from './ScoreCorrectionForm';
 import { ScoreCorrectionHistory } from './ScoreCorrectionHistory';
+import { ScoreEntry } from './ScoreEntry';
 
 export function ScoreCorrectionPanel({
   match,
@@ -29,11 +29,12 @@ export function ScoreCorrectionPanel({
   return (
     <div className="border-sable-200 basis-full space-y-3 border-t pt-3">
       {editing && canCorrect ? (
-        <ScoreCorrectionForm
+        <ScoreEntry
           key={match.stateVersion}
           match={match}
           labels={labels}
           rules={rules}
+          withReason
           pending={correct.isPending}
           error={correct.error ? errorMessage(correct.error) : null}
           onCancel={onClose}
