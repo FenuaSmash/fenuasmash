@@ -32,12 +32,27 @@ const accounts: MockAccount[] = [
   },
 ];
 
+const captainAccounts = (): MockAccount[] =>
+  db.captainAccounts.map((a) => ({
+    id: a.id,
+    email: a.email,
+    password: a.password,
+    role: 'TEAM_MANAGER',
+    organizationId: null,
+  }));
+
+const allAccounts = () => [...accounts, ...captainAccounts()];
+
+export const accountByEmail = (email: string) => allAccounts().find((a) => a.email === email);
+
 const failedLogins = new Map<string, number>();
 const PUBLIC_READS = [
   /^\/api\/tournaments\/[^/]+$/,
   /^\/api\/tournaments\/[^/]+\/(events|courts|matches|match-queue|court-assignments|entries)$/,
   /^\/api\/matches\/[^/]+$/,
   /^\/api\/events\/[^/]+\/draw\/standings$/,
+  /^\/api\/events\/[^/]+\/teams$/,
+  /^\/api\/teams\/(?!mine$)[^/]+$/,
 ];
 const TOKEN_PREFIX = 'mock-token.';
 
@@ -49,7 +64,7 @@ export function accountFrom(request: Request) {
   if (!token.startsWith(TOKEN_PREFIX)) return undefined;
   const [id, expiresAt] = token.slice(TOKEN_PREFIX.length).split('.');
   if (Number(expiresAt) < Date.now()) return undefined;
-  return accounts.find((a) => a.id === id);
+  return allAccounts().find((a) => a.id === id);
 }
 
 const toCurrentUser = (account: MockAccount): CurrentUser => ({
@@ -70,12 +85,14 @@ export const authHandlers = [
     if ((failedLogins.get(normalized) ?? 0) >= MAX_FAILED_LOGINS) {
       return problem(429, 'TOO_MANY_LOGIN_ATTEMPTS', 'Too many failed logins');
     }
-    const account = accounts.find((a) => a.email === normalized && a.password === password);
+    const account = allAccounts().find((a) => a.email === normalized && a.password === password);
     if (!account) {
       failedLogins.set(normalized, (failedLogins.get(normalized) ?? 0) + 1);
       return problem(401, 'INVALID_CREDENTIALS', 'Wrong email or password');
     }
     failedLogins.delete(normalized);
+    const captain = db.captainAccounts.find((a) => a.id === account.id);
+    if (captain) captain.loggedIn = true;
     const expires = Date.now() + SESSION_MINUTES * 60 * 1000;
     return HttpResponse.json({
       accessToken: `${TOKEN_PREFIX}${account.id}.${expires}`,

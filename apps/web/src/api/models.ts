@@ -152,6 +152,55 @@ export type TeamRulesRequest = Omit<TeamRules, 'tournamentId' | 'slots' | 'locke
   slots: Discipline[];
 };
 
+export type TeamIssueCode =
+  | 'TEAM_SIZE'
+  | 'NOT_ENOUGH_WOMEN'
+  | 'NOT_ENOUGH_MEN'
+  | 'TOO_MANY_WOMEN'
+  | 'TOO_MANY_MEN'
+  | 'PLAYER_NOT_IN_TEAM_CLUB';
+
+export type LineupIssue = {
+  code: string;
+  slot: number | null;
+  playerId: string | null;
+  message: string;
+};
+
+export type CaptainStatus = 'INVITED' | 'ACTIVE';
+
+export type TeamCaptain = {
+  email: string;
+  playerId: string | null;
+  status: CaptainStatus;
+  invitedAt: IsoDate;
+};
+
+export type Team = {
+  id: string;
+  tournamentId: string;
+  eventId: string;
+  name: string;
+  clubId: string | null;
+  clubName: string | null;
+  managerAccountId: string | null;
+  captain: TeamCaptain | null;
+  playerCount: number;
+  strength: number | null;
+  strengthOverride: number | null;
+  issues: LineupIssue[];
+  players: PlayerSummary[] | null;
+  createdAt: IsoDate;
+};
+
+export type TeamRequest = {
+  name: string;
+  clubId: string | null;
+  strengthOverride?: number | null;
+};
+
+export type CaptainRequest = { playerId: string | null; email: string | null };
+
 export type ScoringRules = {
   gamesToWin: number;
   pointsToWin: number;
@@ -250,7 +299,7 @@ export type SeriesSplit = { label: string; registrationIds: string[] };
 export type SeriesSplitRequest = { series: SeriesSplit[] };
 export type SeriesSplitResult = { events: Event[] };
 
-export type UserRole = 'ADMIN' | 'ORGANIZER' | 'CLUB' | 'PLAYER';
+export type UserRole = 'ADMIN' | 'ORGANIZER' | 'CLUB' | 'PLAYER' | 'TEAM_MANAGER';
 export type LoginRequest = { email: string; password: string };
 export type LoginResponse = { accessToken: string; tokenType: 'Bearer'; expiresAt: IsoDate };
 export type CurrentUser = {
