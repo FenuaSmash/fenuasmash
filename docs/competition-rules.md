@@ -51,42 +51,90 @@ The official rules are the default: best of 3 games to 21 points, win by 2, capp
 
 ### Relay Scoring (Phase 2)
 
-Players or pairs take turns on a cumulative score. At each step, the match stops and the next one resumes at the score reached.
+Used by team tournaments (*rondes à l'italienne*): the matches of a tie take turns on one running score. At each step, the match stops and the next one resumes at the score reached.
 
 | Setting | Example |
 |---|---|
 | Step | Every 7 points (7, 14, 21…) |
-| Target score | 50 |
-| End | Win by 2 points, or first to the score |
-| Cap (when winning by 2) | 50: the first team to 50 wins, even without a 2-point lead |
-| Games | 1, or several games to win, with line-up changes allowed between games |
+| Final target | 35 (the points to win of the tournament scoring rules) |
+| End of the final target | First to the target, or win by 2 points with a maximum (cap) |
+| Games | 1: the tie is a single running game |
 
-Example: team A leads 7–6, the first match stops. The second match starts at 7–6 and is played up to 14, and so on. With a 2-point lead and a cap at 50, the score can go through 47–46 or 49–49: the first team to reach 50 wins.
+- Match *n* ends as soon as a team reaches *n* × step (first to the step, no 2-point lead); the last match ends at the final target, with the end rule chosen by the organizer.
+- Both line-ups are entered before the tie and do not change once its first match is called.
+- One match of a relay tie is played at a time.
+- A match lost by walkover gives the other team the points of its step: from 7–6, a walkover of the second match makes it 14–6 for the other team.
+
+Example: team A leads 7–6, the first match stops. The second match starts at 7–6 and is played up to 14, and so on. With a 2-point lead and a cap at 50, the last match can go through 47–46 or 49–49: the first team to reach 50 wins.
 
 ## Team Competitions (Phase 2)
 
-When the tournament is a team competition, the organizer also defines:
+Team tournaments follow the French interclubs (FFBaD). The design and the split of work between the web, the backend and the mobile app are in [`team-competition.md`](team-competition.md).
 
-| Group | Content | Example |
+### Team Rules
+
+Set by the organizer in the tournament settings when the competition type is "team". They cannot change once the first draw of the tournament is published.
+
+| Group | Content | Default |
 |---|---|---|
-| Team size | Minimum and maximum number of players | 5 to 8 players |
-| Team conditions | Gender constraints, or none | At least 3 women and 3 men |
-| Tie composition | The matches of a tie, by discipline, with their number and order | 2 MS, 1 MD, 2 WS, 1 WD, 2 XD |
-| Line-up rules | Constraints checked before each tie (see below) | — |
-| Tie result | 1 match won = 1 point for the team; in relay, the cumulative score | 5–3 |
+| Team size | Mixed teams: women min / max and men min / max. Single-gender tournament: players min / max | 3 to 6 women, 3 to 6 men |
+| Roster | Any player, or only players of the team's club | Players of the team's club |
+| Tie composition | The matches of a tie, by discipline, in order | MS, WS, MD, WD, XD |
+| Match order | Fixed order of the composition, or an order proposed from the rest times | Fixed |
+| Matches at the same time | Allowed or not, and at most how many courts per tie (relay: always one) | Allowed, every free court |
+| Line-up deadline | Minutes before the start of the tie | 30 |
+| Matches per player | At most N matches per player in a tie | 2 |
+| Forbidden combinations | Disciplines a player cannot combine in a tie, the same discipline twice included (e.g. not two men's singles) | None |
+| Genders | Women play women's matches, men play men's, one man and one woman in mixed | On (always in mixed teams) |
+| Strength order | When a discipline appears several times, number 1 is the strongest on paper | On |
+| Tie points | Win, draw, loss, forfeit | 3, 2, 1, 0 |
+| Tie-breaks | After the tie points, in order | Head-to-head, matches difference, games difference, points difference |
 
-Line-up rules found in competitions, each one optional:
+The scoring of a match (games or relay, points, 2-point lead, cap, relay step) is the scoring of the tournament.
 
-- a player plays at most N matches in a tie (e.g. 2);
-- some combinations are forbidden (e.g. not singles **and** mixed doubles);
-- strength order: singles 1 must be stronger than singles 2 on paper (ranking), and the same for the other numbered matches.
+### Teams
 
-How a tie is played:
+- A team belongs to an event (a division or a series), with a name, a club, a roster of players and a captain.
+- A player is on the roster of one team of the tournament, within the birth years of the event, and from the team's club when the roster rule asks for it. The roster cannot go over the maximum size; a team below the minimum shows what is missing and cannot send a line-up.
+- **Strength**: for each ranked player of the roster, the average of their ranking points in singles, doubles and mixed (the rankings they have); the team strength is the average over those players. The organizer can override it for any team (wrong or missing rankings). The strength sorts the teams for the series and the seeding, like ranking points sort registrations.
+- **Captain**: named by the organizer, often a player of the team (role `TEAM_MANAGER`). A captain who already has an account gets access to the team at once; otherwise the application creates the account and emails the captain a link with a temporary password, to log in and enter the line-ups. A captain can have several teams, manages the roster of their teams and enters their line-ups.
 
-1. Before the tie, each team enters its line-up: who plays which match.
-2. The application checks the line-up rules and rejects an invalid line-up.
-3. The tie is played match by match, in the defined order.
-4. In relay with several games, teams can change their line-up between games.
+### Line-ups
+
+For each tie, each captain enters the line-up of their team: the players of each match, one in singles, two in doubles.
+
+1. The captain can save a draft and change it as many times as needed, then sends it to the organizer. Until the deadline, a line-up sent can still be changed and sent again.
+2. Sending checks every rule and lists every problem, next to the match or the player concerned; the form checks them while it is filled in:
+
+   | Rule | Example |
+   |---|---|
+   | Every match filled, one player in singles, two in doubles | |
+   | Roster players only, once per match | |
+   | Genders | A man cannot play WS; XD is one man and one woman |
+   | Matches per player | At most 2 matches in the tie |
+   | Forbidden combinations | Not MS1 and MS2 |
+   | Strength order | MS1 has at least as many singles points as MS2; the pair of MD1 at least as many doubles points (added up) as the pair of MD2; the same for XD with mixed points |
+   | Team conditions | The roster meets the team size |
+
+3. The organizer validates the line-up, or rejects it with a reason; the captain then changes it and sends it again. A validated line-up is locked for the captain.
+4. After the deadline, the captain can no longer change it. A captain whose line-up is missing or incomplete talks with the organizer: the organizer can enter it themselves, or reopen it for the captain until a given time.
+5. The organizer **publishes** the two line-ups of a tie once both are validated. Until then, each captain only sees their own line-up; after, both teams and the public see who plays each match, and the players are placed in the matches.
+
+The organizer can enter or change any line-up at any time, until the match concerned is called; in relay, until the first match of the tie is called.
+
+### Ties
+
+- Publishing the draw of a team event creates its **ties** (pools, then knockout, like matches) and, for each tie, one match per slot of the composition, without players until the line-ups are published.
+- **Order**: fixed, or proposed from the rest times when the line-ups are published: the order that gives the most rest to the player with the least, with a warning for each player below the minimum rest. The organizer can change the order; in relay, the order is the composition.
+- **Match points**: each match is a normal match and gives 1 point to its winner (a walkover too). The team with more points wins the tie. A draw is possible with an even number of matches; in a knockout tie, a draw is decided by the games difference, then the points difference, then by the organizer.
+- **Relay**: see Relay Scoring. The team that reaches the final target wins the tie.
+- A team that forfeits the whole tie loses every match by walkover and gets the forfeit tie points.
+- **Schedule**: the schedule places ties, not matches. A tie takes as many courts as it may use at the same time (one in relay), for about the number of its matches divided by its courts, times the average match length. A team plays one tie at a time, and its players rest the minimum rest between two ties. Ties are numbered in schedule order (Tie 1 is the first one played), and so are their matches; a match of a tie is shown as "Tie 3 · MS1".
+- **Match day**: the matches of a tie appear on the control desk like other matches, grouped by tie, with the tie score; a match is ready once the line-ups are published and its players are free and rested.
+
+### Team Standings
+
+In a pool, teams are ranked by tie points, then by the tie-breaks of the team rules (head-to-head between the teams still level, then matches, games and points difference over the pool), then by lot. Each row shows the ties played, won, drawn and lost, the tie points, and the matches, games and points won and lost.
 
 ## Events
 
@@ -436,8 +484,10 @@ The full definition of each entity is in [`contracts/openapi.yaml`](../contracts
 | `Club` | Name, city, address, contact, logo | A player's club |
 | `Player` | Name, gender, birth date, club, license, rankings (singles, doubles, mixed), contact | A player profile; the age category is computed |
 | `Registration` | Event, player, partner, status | A player (or pair) entered in an event |
-| `Team`, `TeamMember` (phase 2) | Tournament, name; team, player | Team competitions |
-| `TieLineup` (phase 2) | Tie, team, game, slot → players | A team's line-up for a tie |
+| `TeamRules` (phase 2) | Team size, roster rule, tie composition, line-up rules, tie points, tie-breaks | The rules of a team tournament |
+| `Team`, `TeamMember` (phase 2) | Event, name, club, captain, strength and override; team, player | A team and its roster |
+| `Tie` (phase 2) | Event, two teams or their sources, round, pool, number, start, courts, order, score, result | A meeting of two teams |
+| `Lineup` (phase 2) | Tie, team, slot → players, status | A team's line-up for a tie |
 
 ## Scope
 
@@ -460,5 +510,3 @@ The model plans for everything, but the MVP (December 20) only implements indivi
 - **Club manager**: is it a new role (seeing and registering the players of their club)?
 - **Waiting list**: when an event is full, is the registration rejected, or is the player put on a waiting list?
 - **Events per player**: is there a limit (e.g. 2 events maximum per player)?
-- **Relay**: do the cap and the 2-point lead apply at each step, or only to the final score?
-- **Line-up rules**: are the rules listed above (matches per player, forbidden combinations, strength order) enough, or are others needed?
