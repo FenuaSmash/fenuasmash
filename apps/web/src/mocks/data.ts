@@ -14,6 +14,7 @@ import { seedPlay } from './matches';
 import { seedPreparation } from './preparation';
 import { seedRegistrations } from './registrations';
 import {
+  seedRelayCup,
   seedTeamCup,
   seedTeamTournament,
   type LineupRecord,
@@ -195,31 +196,33 @@ const team = seedTeamTournament(organizations[0].id, now, clubs);
 tournaments.push(team.tournament);
 const cup = seedTeamCup(organizations[0].id, now, clubs, team.players, team.captainAccounts[0].id);
 tournaments.push(cup.tournament);
+const relay = seedRelayCup(organizations[0].id, now, clubs, team.players);
+tournaments.push(relay.tournament);
 const schedules: {
   tournamentId: string;
   status: ScheduleStatus;
   generatedAt: string | null;
   publishedAt: string | null;
   eventSettings: ScheduleEventSetting[];
-}[] = [cup.schedule];
+}[] = [cup.schedule, relay.schedule];
 
 export const db = {
   organizations,
   tournaments,
-  courts: [...courts, ...preparation.courts, ...team.courts, ...cup.courts],
-  events: [...events, ...preparation.events, ...team.events, ...cup.events],
+  courts: [...courts, ...preparation.courts, ...team.courts, ...cup.courts, ...relay.courts],
+  events: [...events, ...preparation.events, ...team.events, ...cup.events, ...relay.events],
   clubs,
   players: [...players, ...team.players],
   registrations: [...registrations, ...preparation.registrations],
-  draws: [...draws, cup.draw],
+  draws: [...draws, cup.draw, relay.draw],
   tablets,
-  matches: [...matches, ...cup.matches],
+  matches: [...matches, ...cup.matches, ...relay.matches],
   schedules,
   scoreCorrections: [] as ScoreCorrection[],
-  teamRules: [...team.teamRules, ...cup.teamRules],
-  teams: [...team.teams, ...cup.teams],
+  teamRules: [...team.teamRules, ...cup.teamRules, ...relay.teamRules],
+  teams: [...team.teams, ...cup.teams, ...relay.teams],
   captainAccounts: team.captainAccounts,
   sentEmails: [] as SentEmail[],
-  ties: cup.ties as Tie[],
-  lineups: cup.lineups as LineupRecord[],
+  ties: [...cup.ties, ...relay.ties] as Tie[],
+  lineups: [...cup.lineups, ...relay.lineups] as LineupRecord[],
 };

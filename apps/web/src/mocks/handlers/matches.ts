@@ -19,8 +19,10 @@ import {
   NEEDS_GAMES,
   ON_COURT,
 } from '@/features/matches/status';
+import { matchScoring, relayScoreIssue } from '@/features/teams/results';
 import { advance } from '../advance';
 import { db } from '../data';
+import { refreshTieOf, tiePlayers } from '../tie-results';
 import { problem } from './utils';
 
 const byRoundThenCreation = (a: Match, b: Match) =>
@@ -54,7 +56,10 @@ const matchesOf = (tournamentId: string) =>
 const onCourt = (tournamentId: string) =>
   db.matches.filter((m) => m.tournamentId === tournamentId && ON_COURT.includes(m.status));
 
-const sides = (match: Match) => [match.sideA, match.sideB].filter((s): s is string => s !== null);
+const sides = (match: Match) =>
+  match.tieId
+    ? tiePlayers(match)
+    : [match.sideA, match.sideB].filter((s): s is string => s !== null);
 
 const sideOnAnotherCourt = (match: Match, courtId: string) =>
   onCourt(match.tournamentId).some(
@@ -249,13 +254,11 @@ export const matchHandlers = [
       if (!Array.isArray(games) || games.length > MAX_CORRECTION_GAMES || outcome === null) {
         return problem(400, 'VALIDATION_FAILED', 'Invalid games');
       }
-      const checked = validateCorrection(
-        games,
-        outcome,
-        winner,
-        tournament?.scoring ?? DEFAULT_SCORING,
-      );
-      if ('issue' in checked) return problem(400, 'INVALID_SCORE', 'The score breaks the rules');
+      const scoring = matchScoring(match, tournament?.scoring ?? DEFAULT_SCORING);
+      const checked = validateCorrection(games, outcome, winner, scoring);
+      if ('issue' in checked || relayScoreIssue(match, games)) {
+        return problem(400, 'INVALID_SCORE', 'The score breaks the rules');
+      }
       result = checked.winner;
     }
     const needsWinner = status === 'FINISHED' || status === 'WALKOVER';
@@ -300,6 +303,8 @@ export const matchHandlers = [
       match.endedAt = ending.includes(status) ? now : null;
     }
     advance(match, db.matches, db.draws, tournament?.scoring);
-    return touch(match);
+    const response = touch(match);
+    refreshTieOf(match);
+    return response;
   }),
 ];

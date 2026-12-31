@@ -5,8 +5,10 @@ import {
   MAX_CORRECTION_GAMES,
   validateCorrection,
 } from '@/features/matches/scoring';
+import { matchScoring, relayScoreIssue } from '@/features/teams/results';
 import { applySideChanges, blockedChange, sideChanges } from '../advance';
 import { db } from '../data';
+import { isRelay, refreshTieOf, tieMatches } from '../tie-results';
 import { accountFrom } from './auth';
 import { problem } from './utils';
 
@@ -68,8 +70,18 @@ export const scoreCorrectionHandlers = [
     }
     const tournament = db.tournaments.find((t) => t.id === match.tournamentId);
     const scoring = tournament?.scoring ?? DEFAULT_SCORING;
-    const checked = validateCorrection(games, outcome, winner, scoring);
-    if ('issue' in checked) return problem(400, 'INVALID_SCORE', 'The score breaks the rules');
+    const checked = validateCorrection(games, outcome, winner, matchScoring(match, scoring));
+    if ('issue' in checked || relayScoreIssue(match, games)) {
+      return problem(400, 'INVALID_SCORE', 'The score breaks the rules');
+    }
+    const tie = db.ties.find((t) => t.id === match.tieId);
+    if (tie && isRelay(tie)) {
+      const index = tie.order.indexOf(match.tieSlot ?? 0);
+      const next = tieMatches(tie).find((m) => m.tieSlot === tie.order[index + 1]);
+      if (next && !['SCHEDULED', 'READY'].includes(next.status)) {
+        return problem(409, 'NEXT_MATCH_STARTED', 'The next match of the relay has started');
+      }
+    }
 
     const before = resultOf(match);
     const after: MatchResult = {
@@ -102,6 +114,7 @@ export const scoreCorrectionHandlers = [
       before,
       after,
     });
+    refreshTieOf(match);
     return HttpResponse.json(match);
   }),
 ];

@@ -13,6 +13,7 @@ import { layTie, slotPlayers } from '@/features/schedule/tie-planner';
 import { captainLock, lineupIssues, type SlotChoice } from '@/features/teams/lineup';
 import { db } from '../data';
 import type { LineupRecord } from '../team-tournament';
+import { refreshTie } from '../tie-results';
 import { layOutTie, proposeTieOrder, tieContext } from '../tie-schedule';
 import { accountFrom } from './auth';
 import { eventTeams } from './teams';
@@ -65,6 +66,7 @@ function placePlayers(tie: Tie) {
     if (match.status === 'SCHEDULED' && match.sideA && match.sideB) match.status = 'READY';
     match.updatedAt = new Date().toISOString();
   }
+  refreshTie(tie, false);
   layOutTie(tie);
 }
 
@@ -165,6 +167,11 @@ export const lineupHandlers = [
       if (lock === 'DEADLINE_PASSED') {
         return problem(409, 'LINEUP_DEADLINE_PASSED', 'The deadline has passed');
       }
+    } else if (
+      tieContext(tie).relay &&
+      db.matches.some((m) => m.tieId === tie.id && !OPEN_MATCH.includes(m.status))
+    ) {
+      return problem(409, 'TIE_STARTED', 'A relay line-up is locked once the tie starts');
     } else if (record) {
       const started = db.matches.some((m) => {
         if (m.tieId !== tie.id || OPEN_MATCH.includes(m.status)) return false;

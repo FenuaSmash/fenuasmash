@@ -22,6 +22,7 @@ import { makeDraw } from '@/features/draw/algorithm';
 import type { SlotChoice } from '@/features/teams/lineup';
 import { teamStrength } from '@/features/teams/roster';
 import { layTie } from '@/features/schedule/tie-planner';
+import { tieResult } from '@/features/teams/results';
 import { createTies } from '@/features/teams/ties';
 import { seededRandom } from './matches';
 
@@ -205,21 +206,41 @@ function standardLineup(players: Player[]): SlotChoice[] {
   ];
 }
 
-export function seedTeamCup(
+export const RELAY_CUP_ID = '10000000-0000-4000-8000-000000000005';
+
+type CupConfig = {
+  id: string;
+  name: string;
+  digit: number;
+  playMode: 'SETS' | 'RELAY';
+  teamCount: number;
+  captainAccountId: string | null;
+};
+
+type LiveMatch = {
+  status: Match['status'];
+  winner?: 'A' | 'B';
+  games?: { a: number; b: number }[];
+  court?: number;
+  calledMinutesAgo?: number;
+};
+
+function seedCup(
+  config: CupConfig,
   organizationId: string,
   now: string,
   clubs: Club[],
   players: Player[],
-  captainAccountId: string,
 ) {
+  const relay = config.playMode === 'RELAY';
   const tournament: Tournament = {
-    id: TEAM_CUP_ID,
+    id: config.id,
     organizationId,
-    name: 'Coupe des clubs de Tahiti',
+    name: config.name,
     startsAt: minutesFromNow(-60),
     endsAt: minutesFromNow(10 * 60),
     minimumRestMinutes: 20,
-    averageMatchMinutes: 25,
+    averageMatchMinutes: relay ? 15 : 25,
     convocationLeadMinutes: 30,
     warmupMinutes: 3,
     publicVisibility: 'ON_PUBLISH',
@@ -227,25 +248,28 @@ export function seedTeamCup(
     updatedAt: now,
     competitionType: 'TEAM',
     drawFormat: 'SINGLE_POOL',
-    playMode: 'SETS',
-    relayStep: null,
-    scoring: { gamesToWin: 2, pointsToWin: 21, twoPointLead: true, pointCap: 30 },
+    playMode: config.playMode,
+    relayStep: relay ? 7 : null,
+    scoring: relay
+      ? { gamesToWin: 1, pointsToWin: 35, twoPointLead: true, pointCap: 40 }
+      : { gamesToWin: 2, pointsToWin: 21, twoPointLead: true, pointCap: 30 },
     disciplines: ['MS', 'WS', 'MD', 'WD', 'XD'],
     forbiddenCombinations: [],
   };
+  const prefix = (kind: number) => `${kind + config.digit}000000`;
   const courts: Court[] = [1, 2, 3, 4].map((n) => ({
-    id: `23000000-0000-4000-8000-00000000000${n}`,
+    id: `${prefix(23)}-0000-4000-8000-00000000000${n}`,
     tournamentId: tournament.id,
     number: n,
     active: true,
   }));
   const event: Event = {
-    id: '33000000-0000-4000-8000-000000000001',
+    id: `${prefix(33)}-0000-4000-8000-000000000001`,
     tournamentId: tournament.id,
-    name: 'Coupe',
+    name: relay ? 'Relais' : 'Coupe',
     discipline: 'MS',
     categoryType: 'LEVEL',
-    categoryLabel: 'Coupe',
+    categoryLabel: relay ? 'Relais' : 'Coupe',
     plannedDate: tournament.startsAt,
     plannedEndDate: null,
     thirdPlaceMatch: false,
@@ -259,21 +283,22 @@ export function seedTeamCup(
   };
   const rules = teamRulesFromRequest(
     tournament.id,
-    toTeamRulesRequest(DEFAULT_TEAM_RULES, 'SETS'),
+    toTeamRulesRequest(DEFAULT_TEAM_RULES, config.playMode),
     true,
   );
 
-  const rosters = clubs.slice(0, 3).map((club) => players.filter((p) => p.club.id === club.id));
-  const teams: TeamRecord[] = clubs.slice(0, 3).map((club, c) => ({
-    id: `62000000-0000-4000-8000-00000000000${c + 1}`,
+  const chosen = clubs.slice(0, config.teamCount);
+  const rosters = chosen.map((club) => players.filter((p) => p.club.id === club.id));
+  const teams: TeamRecord[] = chosen.map((club, c) => ({
+    id: `${prefix(62)}-0000-4000-8000-00000000000${c + 1}`,
     tournamentId: tournament.id,
     eventId: event.id,
     name: club.name,
     clubId: club.id,
     playerIds: rosters[c].map((p) => p.id),
-    managerAccountId: c === 0 ? captainAccountId : null,
+    managerAccountId: c === 0 ? config.captainAccountId : null,
     captain:
-      c === 0
+      c === 0 && config.captainAccountId
         ? {
             email: 'capitaine@fenuasmash.pf',
             playerId: rosters[c].at(-1)?.id ?? null,
@@ -319,19 +344,20 @@ export function seedTeamCup(
     teams: new Map(teams.map((t) => [t.id, { id: t.id, name: t.name, clubName: t.name }])),
     firstTieNumber: 1,
     firstMatchNumber: 1,
-    newId: () => `7${id < 9 ? 1 : 2}000000-0000-4000-8000-${String(++id).padStart(12, '0')}`,
+    newId: () => `7${2 * config.digit + (id < 9 ? 1 : 2)}000000-0000-4000-8000-${pad(++id, 12)}`,
     now,
   });
-  const papeete = teams[0].id;
-  const withoutPapeete = created.ties.find(
-    (t) => t.teamA?.id !== papeete && t.teamB?.id !== papeete,
-  );
-  const papeeteTies = created.ties.filter((t) => t !== withoutPapeete);
+  const captainTeam = config.captainAccountId ? teams[0].id : null;
+  const live =
+    created.ties.find((t) => t.teamA?.id !== captainTeam && t.teamB?.id !== captainTeam) ??
+    created.ties[0];
+  const others = created.ties.filter((t) => t !== live);
   const starts = new Map<Tie | undefined, number>([
-    [withoutPapeete, 20],
-    [papeeteTies[0], 150],
-    [papeeteTies[1], 300],
+    [live, -40],
+    [others[0], 150],
+    [others[1], 300],
   ]);
+  const courtCount = relay ? 1 : 2;
   const ties: Tie[] = created.ties.map((tie) => {
     const start = minutesFromNow(starts.get(tie) ?? 400);
     return {
@@ -340,7 +366,7 @@ export function seedTeamCup(
       lineupDeadline: new Date(
         Date.parse(start) - rules.lineupDeadlineMinutes * 60_000,
       ).toISOString(),
-      plannedCourtIds: courts.slice(0, 2).map((c) => c.id),
+      plannedCourtIds: courts.slice(0, courtCount).map((c) => c.id),
     };
   });
 
@@ -367,15 +393,23 @@ export function seedTeamCup(
       },
     ];
   };
-  const first = ties.find((t) => t.id === withoutPapeete?.id);
-  const second = ties.find((t) => t.id === papeeteTies[0]?.id);
+  const liveTie = ties.find((t) => t.id === live.id) as Tie;
+  const second = ties.find((t) => t.id === others[0]?.id);
+  const third = ties.find((t) => t.id === others[1]?.id);
   const opponent = (tie: Tie | undefined) =>
-    tie?.teamA?.id === papeete ? tie?.teamB?.id : tie?.teamA?.id;
+    tie?.teamA?.id === captainTeam ? tie?.teamB?.id : tie?.teamA?.id;
   const lineups: LineupRecord[] = [
-    ...lineup(first, first?.teamA?.id, 'VALIDATED'),
-    ...lineup(second, papeete, 'DRAFT', true),
-    ...lineup(second, opponent(second), 'SUBMITTED'),
+    ...lineup(liveTie, liveTie.teamA?.id, 'VALIDATED'),
+    ...lineup(liveTie, liveTie.teamB?.id, 'VALIDATED'),
+    ...(captainTeam
+      ? [
+          ...lineup(second, captainTeam, 'DRAFT', true),
+          ...lineup(second, opponent(second), 'SUBMITTED'),
+          ...lineup(third, opponent(third), 'VALIDATED'),
+        ]
+      : []),
   ];
+  liveTie.lineupsPublishedAt = minutesFromNow(-50);
   for (const tie of ties) {
     const status = (teamId: string | undefined) =>
       lineups.find((l) => l.tieId === tie.id && l.teamId === teamId)?.status ?? null;
@@ -383,6 +417,7 @@ export function seedTeamCup(
     tie.lineupB = status(tie.teamB?.id);
   }
   const matches: Match[] = created.matches;
+  const duration = (tournament.averageMatchMinutes ?? 25) * 60_000;
   for (const tie of ties) {
     for (const placement of layTie(
       tie,
@@ -390,12 +425,98 @@ export function seedTeamCup(
       tie.plannedCourtIds,
       matches.filter((m) => m.tieId === tie.id),
       new Map(),
-      (tournament.averageMatchMinutes ?? 25) * 60_000,
+      duration,
     )) {
       const match = matches.find((m) => m.id === placement.matchId);
       if (match) Object.assign(match, placement);
     }
   }
+
+  const script: LiveMatch[] = relay
+    ? [
+        { status: 'FINISHED', winner: 'A', games: [{ a: 7, b: 5 }] },
+        { status: 'IN_PROGRESS', games: [{ a: 10, b: 9 }], court: 1, calledMinutesAgo: 12 },
+      ]
+    : [
+        {
+          status: 'FINISHED',
+          winner: 'A',
+          games: [
+            { a: 21, b: 15 },
+            { a: 21, b: 18 },
+          ],
+        },
+        {
+          status: 'FINISHED',
+          winner: 'B',
+          games: [
+            { a: 19, b: 21 },
+            { a: 21, b: 17 },
+            { a: 14, b: 21 },
+          ],
+        },
+        {
+          status: 'IN_PROGRESS',
+          games: [
+            { a: 21, b: 19 },
+            { a: 8, b: 11 },
+          ],
+          court: 1,
+          calledMinutesAgo: 18,
+        },
+        { status: 'CALLED', court: 2, calledMinutesAgo: 1 },
+      ];
+  const liveMatches = matches
+    .filter((m) => m.tieId === liveTie.id)
+    .sort((a, b) => (a.tieSlot ?? 0) - (b.tieSlot ?? 0));
+  const playersOf = (teamId: string | undefined, slot: number | null | undefined) =>
+    lineups
+      .find((l) => l.tieId === liveTie.id && l.teamId === teamId)
+      ?.slots.find((s) => s.slot === slot)?.playerIds ?? [];
+  let running: { a: number; b: number } | null = { a: 0, b: 0 };
+  liveMatches.forEach((match, index) => {
+    match.playersA = playersOf(liveTie.teamA?.id, match.tieSlot);
+    match.playersB = playersOf(liveTie.teamB?.id, match.tieSlot);
+    if (relay) {
+      match.relayStart = running;
+      match.relayTarget = index === liveMatches.length - 1 ? 35 : (index + 1) * 7;
+      running = null;
+    }
+    const step = script[index];
+    if (!step) {
+      match.status = relay ? 'SCHEDULED' : 'READY';
+      return;
+    }
+    const called = minutesFromNow(-(step.calledMinutesAgo ?? 40 - index * 10));
+    match.status = step.status;
+    match.calledAt = called;
+    match.courtId = step.court ? courts[step.court - 1].id : null;
+    match.score = step.games ? { games: step.games, winner: step.winner ?? null } : null;
+    if (step.status !== 'CALLED') {
+      match.startedAt = new Date(Date.parse(called) + 3 * 60_000).toISOString();
+    }
+    if (step.status === 'FINISHED') {
+      match.winner = step.winner ?? null;
+      match.outcome = 'NORMAL';
+      match.endedAt = minutesFromNow(-(20 - index * 5));
+      if (relay && step.games) running = step.games[0];
+    }
+  });
+  Object.assign(
+    liveTie,
+    tieResult({
+      tie: liveTie,
+      matches: liveMatches,
+      scoring: tournament.scoring ?? {
+        gamesToWin: 2,
+        pointsToWin: 21,
+        twoPointLead: true,
+        pointCap: 30,
+      },
+      relay,
+    }),
+  );
+
   const schedule = {
     tournamentId: tournament.id,
     status: 'PUBLISHED' as const,
@@ -417,3 +538,46 @@ export function seedTeamCup(
     lineups,
   };
 }
+
+export const seedTeamCup = (
+  organizationId: string,
+  now: string,
+  clubs: Club[],
+  players: Player[],
+  captainAccountId: string,
+) =>
+  seedCup(
+    {
+      id: TEAM_CUP_ID,
+      name: 'Coupe des clubs de Tahiti',
+      digit: 0,
+      playMode: 'SETS',
+      teamCount: 3,
+      captainAccountId,
+    },
+    organizationId,
+    now,
+    clubs,
+    players,
+  );
+
+export const seedRelayCup = (
+  organizationId: string,
+  now: string,
+  clubs: Club[],
+  players: Player[],
+) =>
+  seedCup(
+    {
+      id: RELAY_CUP_ID,
+      name: 'Relais de Moorea',
+      digit: 1,
+      playMode: 'RELAY',
+      teamCount: 3,
+      captainAccountId: null,
+    },
+    organizationId,
+    now,
+    clubs,
+    players,
+  );

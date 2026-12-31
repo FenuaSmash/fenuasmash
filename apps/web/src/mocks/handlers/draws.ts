@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw';
 import type { Draw, DrawSettings, DrawSlotRef } from '@/api/models';
 import { DrawSettingsError, makeDraw, toDrawEntries } from '@/features/draw/algorithm';
 import { generateEventMatches } from '@/features/schedule/generate';
+import { teamStandings } from '@/features/teams/standings';
 import { createTies, teamDrawEntries, teamRef } from '@/features/teams/ties';
 import { db } from '../data';
 import { nextNumber, stampMatches } from '../matches';
@@ -57,6 +58,17 @@ export const drawHandlers = [
       tournament?.publicVisibility === 'AT_START' &&
       Date.now() < Date.parse(tournament.startsAt);
     if (hidden) return HttpResponse.json([]);
+    if (tournament?.competitionType === 'TEAM') {
+      const rules = db.teamRules.find((r) => r.tournamentId === tournament.id);
+      return HttpResponse.json(
+        teamStandings(
+          draw,
+          db.ties.filter((t) => t.eventId === event.id),
+          rules?.tiePoints ?? { win: 3, draw: 2, loss: 1, forfeit: 0 },
+          rules?.tieBreaks ?? [],
+        ),
+      );
+    }
     return HttpResponse.json(poolStandings(draw, db.matches, tournament?.scoring));
   }),
 

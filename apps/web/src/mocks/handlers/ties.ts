@@ -2,6 +2,7 @@ import { delay, http, HttpResponse } from 'msw';
 import type { LineupPlayer, Tie, TieMatch } from '@/api/models';
 import { keptSlots, validOrder } from '@/features/schedule/tie-planner';
 import { db } from '../data';
+import { refreshTie, syncRelay, tieMatches } from '../tie-results';
 import { layOutTie, tieContext } from '../tie-schedule';
 import { accountFrom } from './auth';
 import { problem } from './utils';
@@ -114,4 +115,69 @@ export const tieHandlers = [
     layOutTie(tie);
     return HttpResponse.json(tie);
   }),
+
+  http.post('/api/ties/:tieId/walkover', async ({ params, request }) => {
+    await delay();
+    const found = organizerTie(request, params.tieId);
+    if ('error' in found) return found.error;
+    const { tie } = found;
+    const { winner } = ((await request.json().catch(() => null)) ?? {}) as { winner?: unknown };
+    if (winner !== 'A' && winner !== 'B') {
+      return problem(400, 'VALIDATION_FAILED', 'The winner is A or B', [
+        { field: 'winner', message: 'invalid' },
+      ]);
+    }
+    if (tie.status === 'FINISHED') return problem(409, 'TIE_OVER', 'The tie is over');
+    if (!tie.teamA || !tie.teamB) {
+      return problem(409, 'MATCH_SIDES_INCOMPLETE', 'A team is not known yet');
+    }
+    const now = new Date().toISOString();
+    for (const slot of tie.order) {
+      syncRelay(tie);
+      const match = tieMatches(tie).find((m) => m.tieSlot === slot);
+      if (!match || ['FINISHED', 'WALKOVER', 'CANCELLED'].includes(match.status)) continue;
+      Object.assign(match, {
+        status: 'WALKOVER',
+        winner,
+        outcome: 'WALKOVER',
+        courtId: null,
+        endedAt: now,
+        updatedAt: now,
+        stateVersion: match.stateVersion + 1,
+      });
+    }
+    tie.outcome = 'WALKOVER';
+    tie.winner = winner;
+    refreshTie(tie);
+    return HttpResponse.json(tie);
+  }),
+
+  http.post('/api/ties/:tieId/decide', async ({ params, request }) => {
+    await delay();
+    const found = organizerTie(request, params.tieId);
+    if ('error' in found) return found.error;
+    const { tie } = found;
+    const { winner } = ((await request.json().catch(() => null)) ?? {}) as { winner?: unknown };
+    if (winner !== 'A' && winner !== 'B') {
+      return problem(400, 'VALIDATION_FAILED', 'The winner is A or B', [
+        { field: 'winner', message: 'invalid' },
+      ]);
+    }
+    if (tie.status !== 'LEVEL') return problem(409, 'TIE_NOT_LEVEL', 'The tie is not level');
+    tie.outcome = 'DECIDED';
+    tie.winner = winner;
+    refreshTie(tie);
+    return HttpResponse.json(tie);
+  }),
 ];
+
+function organizerTie(request: Request, tieId: unknown): { tie: Tie } | { error: Response } {
+  const viewer = accountFrom(request);
+  if (!viewer) return { error: problem(401, 'UNAUTHORIZED', 'Log in first') };
+  if (viewer.role !== 'ADMIN' && viewer.role !== 'ORGANIZER') {
+    return { error: problem(403, 'FORBIDDEN', 'Not allowed') };
+  }
+  const tie = db.ties.find((t) => t.id === tieId);
+  if (!tie) return { error: problem(404, 'TIE_NOT_FOUND', 'Tie not found') };
+  return { tie };
+}

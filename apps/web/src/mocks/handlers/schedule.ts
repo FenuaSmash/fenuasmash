@@ -166,7 +166,12 @@ export const scheduleHandlers = [
     if (!input.courts.some((c) => c.active)) {
       return problem(409, 'NO_ACTIVE_COURT', 'Enable at least one court');
     }
-    for (const match of plannable) {
+    const keptTies = new Set(
+      db.ties
+        .filter((t) => t.tournamentId === tournamentId && !tiePlannable(t, input.matches))
+        .map((t) => t.id),
+    );
+    for (const match of plannable.filter((m) => !m.tieId || !keptTies.has(m.tieId))) {
       match.plannedStartAt = null;
       match.plannedCourtId = null;
     }
