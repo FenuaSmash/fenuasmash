@@ -554,7 +554,8 @@ paths:
       summary: List the matches waiting for a court
       description: |
         The `READY` matches, in the order they should be called: by planned start time
-        (`plannedStartAt`, schedule) then match number; without a schedule, by round (matches
+        (`plannedStartAt`, schedule), then the number of the planned court (planned), then match
+        number; without a schedule, by round (matches
         without a round last), then creation order. A match is `available` when none of its sides is
         on a court: it can be assigned now.
       responses:
@@ -644,9 +645,13 @@ paths:
       x-roles: [ADMIN, ORGANIZER]
       summary: Call a match to a court
       description: |
-        Puts a `READY` match on a court: the match becomes `CALLED`. A `CALLED` match can be
-        moved to another court the same way. Sending the match back to `READY`
-        (`POST /matches/{matchId}/status`) frees the court.
+        Puts a `READY` match on a court: the match becomes `CALLED` and `calledAt` is set.
+        Sending the match back to `READY` (`POST /matches/{matchId}/status`) frees the court.
+
+        **Moving a match on court (planned):** a `CALLED`, `WARMUP` or `IN_PROGRESS` match can be
+        moved to another free court the same way. It keeps its status, `calledAt` and
+        `startedAt`: its warm-up and the time already played go on. The court it leaves is
+        free at once.
 
         - The court must belong to the tournament of the match (`INVALID_COURT`) and be
           active (`COURT_INACTIVE`).
@@ -679,7 +684,8 @@ paths:
           # MATCH_NOT_FOUND, COURT_NOT_FOUND
         '409':
           $ref: '#/components/responses/Conflict'
-          # INVALID_STATUS_TRANSITION (not READY or CALLED), COURT_INACTIVE, COURT_OCCUPIED,
+          # INVALID_STATUS_TRANSITION (not READY, CALLED, WARMUP or IN_PROGRESS), COURT_INACTIVE,
+          # COURT_OCCUPIED,
           # SIDE_ON_ANOTHER_COURT, STATE_VERSION_CONFLICT
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -704,6 +710,7 @@ paths:
         | `IN_PROGRESS` | `FINISHED` |
         | `CALLED`, `WARMUP`, `IN_PROGRESS` | `AWAITING_SCORE` (planned) |
         | `AWAITING_SCORE` | `FINISHED` (planned, with `games`) |
+        | `CALLED`, `WARMUP` | `FINISHED` (planned, with `games`) |
         | `FINISHED` | `IN_PROGRESS` (reopened, e.g. to undo the last point) |
         | `CANCELLED`, `WALKOVER` | none: final |
 
@@ -741,6 +748,11 @@ paths:
         It leaves `AWAITING_SCORE` only to `FINISHED`, with `games` (and `outcome`, and
         `winner` for a retirement), checked like a score correction (`INVALID_SCORE`); the
         winner then moves on as for any finished match. Organizers only: a tablet cannot use it.
+
+        **Score entered at the desk (planned):** a match still `CALLED` or `WARMUP` (no tablet
+        started it) can go straight to `FINISHED` with its `games`, checked the same way; it
+        frees the court and sets `endedAt`. Organizers only. Without `games`, `CALLED` and
+        `WARMUP` cannot go to `FINISHED` (`INVALID_STATUS_TRANSITION`).
 
         **Umpire tablet:** a tablet only moves a match on its own court
         (`MATCH_NOT_ON_TABLET_COURT`), and only to `WARMUP`, `IN_PROGRESS`, `FINISHED`, or
@@ -1763,6 +1775,13 @@ paths:
         `averageMatchMinutes`, and sets the schedule back to `DRAFT`. Matches already on a court
         or over keep their times. See "Schedule" in `docs/competition-rules.md`.
 
+        **Numbers (planned):** the matches are then numbered in schedule order. Matches on a
+        court, waiting for their score or over keep their number; the others get the numbers
+        after the highest kept one, by `plannedStartAt`, then the number of their planned court,
+        then their former number (matches without a planned time last). Before match day, match
+        1 is therefore the first one to be played. Publishing does not change the numbers;
+        computing a published schedule again renumbers the matches not played yet.
+
         `events` (optional) sets the event order, shifts and start times, and is kept for the
         next computations: the first event gets the courts first; `startAt` replaces the event
         start; `offsetSlots` moves it by that many slots (negative = earlier); `stageStarts`
@@ -2639,17 +2658,26 @@ components:
         startedAt:
           type: [string, 'null']
           format: date-time
-          description: When the match went `IN_PROGRESS` for the first time
+          description: |
+            When play started: the first `IN_PROGRESS` (e.g. the start sent by the tablet), or
+            else, planned, the end of the warm-up (`calledAt` + `Tournament.warmupMinutes`) once
+            it has passed. Kept when the match moves to another court.
         endedAt:
           type: [string, 'null']
           format: date-time
-          description: When the match became `FINISHED`, `CANCELLED` or `WALKOVER`
+          description: |
+            When the match became `FINISHED`, `CANCELLED` or `WALKOVER`, or left its court as
+            `AWAITING_SCORE` (planned); kept when that match is then finished. The duration of
+            a match is `endedAt` − `startedAt`.
         createdAt: { type: string, format: date-time }
         updatedAt: { type: string, format: date-time }
         number:
           type: [integer, 'null']
           minimum: 1
-          description: Match number in the tournament (shown to players and umpires)
+          description: |
+            Match number in the tournament (shown to players and umpires). Given when the matches
+            are created, then, planned, again in schedule order each time the schedule is
+            computed (see `generateSchedule`).
         phase:
           oneOf:
             - $ref: '#/components/schemas/MatchPhase'
@@ -2677,8 +2705,9 @@ components:
           format: date-time
           x-status: planned
           description: |
-            Planned. When the match was last called to a court (`POST /matches/{matchId}/court`);
-            its warm-up lasts `Tournament.warmupMinutes` from then. Null before.
+            Planned. When the match was called to a court (`POST /matches/{matchId}/court`); its
+            warm-up lasts `Tournament.warmupMinutes` from then. Kept when the match moves to
+            another court. Null before.
         umpire:
           type: [string, 'null']
           maxLength: 100
@@ -2735,7 +2764,8 @@ components:
           maxItems: 9
           x-status: planned
           description: |
-            Planned. Only with `FINISHED`, and required from `AWAITING_SCORE`: every game, in
+            Planned. Only with `FINISHED`, and required from `AWAITING_SCORE`, `CALLED` and
+            `WARMUP`: every game, in
             order, which replaces the score of the match, with the rules of `correctScore`
             (`INVALID_SCORE`). With `NORMAL`, `winner` must agree with the games.
           items: { $ref: '#/components/schemas/GameScore' }
